@@ -1,0 +1,246 @@
+import { AdditiveBlending, Color, ConeGeometry, DoubleSide, Group, Mesh, ShaderMaterial, SphereGeometry, type Scene } from 'three';
+import { clamp, damp, lerp, lerpAngle, wrapAngle } from '../../core/math';
+import type { Kart } from '../../sim/kart/Kart';
+import { TUNING } from '../../sim/kart/tuning';
+import type { Particles } from '../fx/Particles';
+import type { SkidMarks } from '../fx/SkidMarks';
+import { ContactShadow } from './ContactShadow';
+import { KartModel } from './KartModel';
+
+/** 甩尾集氣各階段的火花顏色：未集滿、一階、二階、三階。 */
+export const DRIFT_COLORS = [new Color(1.4, 1.2, 0.8), new Color(0.25, 1.1, 3.2), new Color(3.4, 1.35, 0.15), new Color(3.1, 0.4, 3.3)] as const;
+const SMOKE = new Color(0.82, 0.84, 0.9);
+const FLAME = new Color(3.2, 1.3, 0.25);
+const DRIFT_VISUAL_YAW = 0.34;
+const SPIN_TURNS = 2;
+
+const flameMaterial = (): ShaderMaterial => new ShaderMaterial({
+  transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
+  uniforms: { uTime: { value: 0 }, uPower: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform float uTime, uPower; varying vec2 vUv;
+    void main() {
+      float flicker = 0.8 + 0.2 * sin(vUv.x * 25.0 + uTime * 60.0);
+      float body = smoothstep(1.0, 0.1, vUv.y) * flicker;
+      vec3 color = mix(vec3(0.3, 0.8, 3.0), vec3(3.5, 1.2, 0.2), smoothstep(0.0, 0.45, vUv.y));
+      gl_FragColor = vec4(color * body * uPower, 1.0);
+    }`,
+});
+
+const shieldMaterial = (): ShaderMaterial => new ShaderMaterial({
+  transparent: true, depthWrite: false, blending: AdditiveBlending,
+  uniforms: { uTime: { value: 0 }, uColor: { value: new Color(0.35, 0.95, 1.6) }, uFade: { value: 1 } },
+  vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vP = position; gl_Position = projectionMatrix * mv; }',
+  fragmentShader: `uniform float uTime, uFade; uniform vec3 uColor; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+    void main() {
+      float rim = pow(max(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.0), 2.2);
+      float swirl = 0.5 + 0.5 * sin(vP.y * 5.0 + vP.x * 3.0 + uTime * 4.0);
+      gl_FragColor = vec4(uColor * (rim * 1.6 + swirl * 0.1 + 0.04) * uFade, 1.0);
+    }`,
+});
+
+const TRAIL_FILL = 3;
+
+const flameGeometry = new ConeGeometry(0.17, 1, 12, 1, true).translate(0, 0.5, 0).rotateX(-Math.PI / 2);
+const bubbleGeometry = new SphereGeometry(1.75, 32, 20);
+
+/** 把一輛模擬車輛轉成畫面：內插位置、車身動態與所有伴隨特效。唯讀模擬狀態。 */
+export class KartView {
+  readonly root = new Group();
+  readonly model: KartModel;
+  /** 內插後的世界座標與朝向，供鏡頭與音效使用。 */
+  yaw = 0;
+  private readonly flames: Mesh<ConeGeometry, ShaderMaterial>[];
+  private readonly bubble: Mesh<SphereGeometry, ShaderMaterial>;
+  private readonly shadow = new ContactShadow();
+  private readonly aura = new Color();
+  private contact = 1;
+  private driftYaw = 0;
+  private lean = 0;
+  private squash = 0;
+  private flamePower = 0;
+  private scale = 1;
+  private wheelAngle = 0;
+  private trickSpin = 0;
+  private emitTimer = 0;
+  private wasDrifting = false;
+
+  constructor(readonly kart: Kart, private readonly scene: Scene, private readonly particles: Particles, private readonly skids: SkidMarks) {
+    this.model = new KartModel(kart.character);
+    this.root.add(this.model.root, this.shadow.mesh);
+    const material = flameMaterial();
+    this.flames = this.model.exhausts.map(([x, y, z]) => {
+      const flame = new Mesh(flameGeometry, material);
+      flame.position.set(x, y + 0.03, z - 0.05);
+      flame.rotation.x = 0.12;
+      flame.renderOrder = 15;
+      this.model.body.add(flame);
+      return flame;
+    });
+    this.bubble = new Mesh(bubbleGeometry, shieldMaterial());
+    this.bubble.position.y = 0.8;
+    this.bubble.renderOrder = 16;
+    this.root.add(this.bubble);
+    scene.add(this.root);
+  }
+
+  /** 落地、受擊等瞬間壓縮。 */
+  punch(amount: number): void {
+    this.squash = Math.max(this.squash, amount);
+  }
+
+  update(alpha: number, dt: number, time: number): void {
+    const { kart } = this;
+    const { body, driver, head, scarf, wheels } = this.model;
+    this.root.position.set(lerp(kart.prevX, kart.x, alpha), lerp(kart.prevY, kart.y, alpha), lerp(kart.prevZ, kart.z, alpha));
+    const previousYaw = this.yaw;
+    this.yaw = lerpAngle(kart.prevYaw, kart.yaw, alpha);
+    // 放開甩尾時模擬會讓車頭立即回正；把差值併入視覺偏角，由下方阻尼平滑消除
+    if (this.wasDrifting && kart.driftDir === 0) this.driftYaw += wrapAngle(previousYaw - this.yaw);
+    this.wasDrifting = kart.driftDir !== 0;
+
+    this.driftYaw = damp(this.driftYaw, -kart.driftDir * DRIFT_VISUAL_YAW, 9, dt);
+    const spin = kart.spinTime > 0 ? (1 - kart.spinTime / TUNING.spinTime) ** 0.6 * SPIN_TURNS * Math.PI * 2 : 0;
+    this.trickSpin = kart.tricked && !kart.grounded ? Math.min(this.trickSpin + dt * 11, Math.PI * 2) : 0;
+    this.root.rotation.set(0, this.yaw + this.driftYaw + spin, 0);
+
+    const corner = clamp(kart.speed / TUNING.topSpeed, 0, 1.2) * kart.steer;
+    this.lean = damp(this.lean, corner * 0.13 + kart.driftDir * 0.1, 8, dt);
+    this.squash = damp(this.squash, 0, 7, dt);
+    this.scale = damp(this.scale, kart.shrink > 0 ? 0.55 : 1, 8, dt);
+    const squashY = 1 - this.squash * 0.35;
+    this.model.root.scale.set(this.scale * (1 + this.squash * 0.18), this.scale * squashY, this.scale * (1 + this.squash * 0.18));
+    this.model.root.rotation.set(-kart.pitch - this.trickSpin, 0, -kart.roll);
+    this.model.root.position.y = kart.tricked ? Math.sin(Math.min(this.trickSpin, Math.PI)) * 0.8 : 0;
+    const rumble = kart.grounded && kart.speed > 4 ? Math.sin(time * 47 + kart.id) * 0.008 : 0;
+    body.rotation.set(kart.boostTime > 0 ? -0.05 : 0, 0, this.lean);
+    body.position.y = rumble;
+    driver.rotation.z = -this.lean * 1.5;
+    head.rotation.set(0.05, -kart.steer * 0.42 + (kart.driftDir ? kart.driftDir * 0.18 : 0), -this.lean * 0.6);
+
+    const wind = clamp(kart.speed / TUNING.topSpeed, 0, 1.4);
+    const flutter = Math.sin(time * (7 + wind * 9) + kart.id) * (0.05 + wind * 0.09);
+    scarf.rotation.set(-0.95 + wind * 0.85 + flutter, -kart.steer * 0.25 + flutter * 0.8, 0);
+    this.contact = damp(this.contact, kart.grounded ? 1 : 0, 14, dt);
+
+    this.wheelAngle += (kart.speed * dt) / 0.36;
+    for (const wheel of wheels) {
+      wheel.mesh.rotation.x = this.wheelAngle * (0.36 / wheel.radius);
+      wheel.pivot.rotation.y = wheel.front ? -kart.steer * 0.4 + kart.driftDir * 0.32 : 0;
+    }
+    const blinking = kart.invulnerable > 0 && kart.spinTime <= 0 && kart.prism <= 0;
+    this.model.root.visible = kart.comet > 0 ? false : !blinking || Math.floor(time * 14) % 2 === 0;
+    this.shadow.update(this.model.root.visible ? this.contact : 0, kart.pitch, kart.roll, this.scale);
+    this.updateEffects(dt, time);
+  }
+
+  private updateEffects(dt: number, time: number): void {
+    const { kart } = this;
+    this.flamePower = damp(this.flamePower, kart.boostTime > 0 ? 1 : 0, 12, dt);
+    for (const flame of this.flames) {
+      flame.visible = this.flamePower > 0.03;
+      flame.scale.set(1, 1, this.flamePower * (1.25 + Math.sin(time * 50) * 0.18));
+      flame.material.uniforms.uPower.value = this.flamePower;
+      flame.material.uniforms.uTime.value = time;
+    }
+    this.bubble.visible = kart.shield > 0;
+    if (kart.shield > 0) {
+      this.bubble.material.uniforms.uTime.value = time;
+      this.bubble.material.uniforms.uFade.value = kart.shield < 2 ? 0.55 + 0.45 * Math.sin(time * 14) : 1;
+      this.bubble.scale.setScalar(1 + Math.sin(time * 5) * 0.03);
+    }
+    if (kart.prism > 0) this.model.setAura(this.aura.setHSL((time * 1.4) % 1, 1, 0.5), kart.prism < 1.5 ? 0.25 + 0.35 * Math.abs(Math.sin(time * 10)) : 0.75);
+    else this.model.setAura(this.aura.set(0, 0, 0), 0);
+    this.drawSkids();
+
+    // 粒子以固定頻率產生，數量不隨螢幕更新率改變
+    this.emitTimer += dt;
+    const interval = 1 / 60;
+    let budget = 3;
+    while (this.emitTimer >= interval && budget-- > 0) {
+      this.emitTimer -= interval;
+      this.emitParticles();
+    }
+    if (budget < 0) this.emitTimer = 0;
+  }
+
+  private drawSkids(): void {
+    const { kart } = this;
+    const active = kart.grounded && (kart.driftDir !== 0 || kart.spinTime > 0.2) && Math.abs(kart.speed) > 4;
+    const heading = this.root.rotation.y;
+    [-0.8, 0.8].forEach((side, i) => {
+      const [x, z] = this.toWorld(side, -0.74, heading);
+      this.skids.draw(kart.id * 2 + i, active, x, kart.y, z, heading, 0.42);
+    });
+  }
+
+  private emitParticles(): void {
+    const { kart, particles } = this;
+    const p = this.root.position;
+    const heading = this.root.rotation.y;
+    const jitter = (amount: number): number => (Math.random() - 0.5) * amount;
+    const backX = -Math.sin(heading);
+    const backZ = -Math.cos(heading);
+
+    if (kart.driftDir !== 0 && kart.grounded) {
+      const color = DRIFT_COLORS[kart.driftTier];
+      for (const side of [-0.85, 0.85]) {
+        const [x, z] = this.toWorld(side, -0.85, heading);
+        const count = kart.driftTier > 0 ? 2 : 1;
+        for (let i = 0; i < count; i++) {
+          particles.emitGlow({
+            x: x + jitter(0.2), y: p.y + 0.12, z: z + jitter(0.2), vx: backX * (4 + Math.random() * 6) + jitter(5), vy: 1.5 + Math.random() * 3.5,
+            vz: backZ * (4 + Math.random() * 6) + jitter(5), life: 0.2 + Math.random() * 0.25, size: 0.1 + kart.driftTier * 0.03, color, gravity: 13, stretch: 0.35,
+          });
+        }
+        if (kart.driftTier > 0) particles.emitGlow({ x, y: p.y + 0.18, z, life: 0.07, size: 0.75 + kart.driftTier * 0.16, color, alpha: 0.5 });
+        if (Math.random() < 0.45) particles.emitSmoke({ x, y: p.y + 0.2, z, vx: jitter(1.5), vy: 0.9, vz: jitter(1.5), life: 0.55, size: 0.5, grow: 3.2, color: SMOKE, alpha: 0.22, drag: 1 });
+      }
+    }
+    if (kart.boostTime > 0 && kart.comet <= 0) {
+      for (const [ex, ey, ez] of this.model.exhausts) {
+        // 每步補上數個中間點，高速時尾焰才會連成一條而不是一顆顆光點
+        for (let i = 0; i < TRAIL_FILL; i++) {
+          const behind = (kart.speed / 60) * (i / TRAIL_FILL);
+          const [x, z] = this.toWorld(ex, ez - 0.4 - behind, heading);
+          particles.emitGlow({ x, y: p.y + ey, z, vx: backX * 6 + jitter(0.8), vy: 0.3 + jitter(0.6), vz: backZ * 6 + jitter(0.8), life: 0.09 + Math.random() * 0.08, size: 0.24, grow: 0.15, color: FLAME, alpha: 0.4, stretch: 0.55 });
+        }
+      }
+    }
+    if (kart.comet > 0) this.emitComet(jitter);
+    if (kart.prism > 0) {
+      particles.emitGlow({ x: p.x + jitter(2), y: p.y + 0.3 + Math.random() * 1.6, z: p.z + jitter(2), vy: 1, life: 0.5, size: 0.28, grow: 0.2, color: this.aura.clone().multiplyScalar(3) });
+    }
+    if (kart.stall > 0) particles.emitSmoke({ x: p.x + backX, y: p.y + 0.6, z: p.z + backZ, vx: jitter(2), vy: 2, vz: jitter(2), life: 0.8, size: 0.7, grow: 3, color: new Color(0.15, 0.15, 0.18), alpha: 0.5 });
+    const { ribbon, index, u, lateral } = kart.cursor;
+    const offroad = kart.grounded && Math.abs(lateral) > ribbon.value(ribbon.hw, index, u) && kart.speed > 6;
+    if (offroad || (ribbon.surface === 'dirt' && kart.grounded && kart.speed > 10)) {
+      const [x, z] = this.toWorld(jitter(1.8), -0.9, heading);
+      particles.emitSmoke({ x, y: p.y + 0.15, z, vx: backX * 2 + jitter(3), vy: 1.6 + Math.random() * 2, vz: backZ * 2 + jitter(3), life: 0.6, size: 0.45, grow: 3, color: this.dustColor, alpha: 0.4, gravity: 2, drag: 1.4 });
+    }
+  }
+
+  /** 由場景主題設定揚塵顏色。 */
+  dustColor = new Color('#d9b98a');
+
+  private emitComet(jitter: (n: number) => number): void {
+    const p = this.root.position;
+    const hot = new Color(0.6, 1.5, 3.4);
+    const core = new Color(2.6, 2.8, 3.4);
+    this.particles.emitGlow({ x: p.x, y: p.y + 1, z: p.z, life: 0.06, size: 3.6, color: core, alpha: 0.6 });
+    for (let i = 0; i < 4; i++) {
+      this.particles.emitGlow({ x: p.x + jitter(1.5), y: p.y + 1 + jitter(1.5), z: p.z + jitter(1.5), vx: jitter(3), vy: jitter(3), vz: jitter(3), life: 0.45, size: 1.1, grow: 0.1, color: hot, alpha: 0.6 });
+    }
+  }
+
+  private toWorld(localX: number, localZ: number, yaw: number): readonly [number, number] {
+    const p = this.root.position;
+    const sin = Math.sin(yaw);
+    const cos = Math.cos(yaw);
+    return [p.x + localX * cos + localZ * sin, p.z - localX * sin + localZ * cos];
+  }
+
+  dispose(): void {
+    this.scene.remove(this.root);
+  }
+}

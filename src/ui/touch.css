@@ -1,0 +1,235 @@
+/* 觸控版面。一律以 html.is-touch 為前提，鍵盤與手把的畫面不受影響。 */
+.touch { display: none; }
+html:not(.is-touch) .touch-only { display: none; }
+html.is-touch .no-touch, html.is-touch .hints { display: none; }
+
+html.is-touch {
+  --safe-t: max(8px, env(safe-area-inset-top));
+  --safe-r: max(12px, env(safe-area-inset-right));
+  --safe-b: max(12px, env(safe-area-inset-bottom));
+  --safe-l: max(12px, env(safe-area-inset-left));
+  /* 拇指按鈕：依短邊縮放，並保證最小尺寸 */
+  --drift: clamp(88px, 28vmin, 124px);
+  --item: clamp(76px, 21vmin, 96px);
+  --brake: clamp(72px, 18vmin, 88px);
+  --gap: 14px;
+  --stick: clamp(132px, 22vmin, 172px);
+  --knob: clamp(56px, 9vmin, 72px);
+  --pause: clamp(48px, 7.5vmin, 58px);
+  --thumb-b: max(var(--safe-b), 18px, 12vmin - 30px);
+  --map: clamp(88px, 28vmin, 180px);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+html.is-touch body { -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+html.is-touch #ui, html.is-touch #ui * { touch-action: pan-y; }
+
+/* ── 比賽操作 ── */
+.touch { position: fixed; inset: 0; pointer-events: none; touch-action: none; font-weight: 800; }
+html.is-touch .touch.is-active { display: block; }
+.touch button { font: inherit; color: #fff; padding: 0; border: 0; touch-action: none; }
+.touch-zone { position: absolute; left: 0; bottom: 0; width: 44%; height: 68%; pointer-events: auto; touch-action: none; }
+/* 同心圓搖桿：外圈半徑等於滿舵行程，旋鈕中心推到外圈就是打滿 */
+.touch-stick { --size: min(var(--stick), var(--reach) * 2); position: absolute; left: calc(var(--safe-l) + var(--stick) / 2 + 4px); top: calc(100% - var(--thumb-b) - var(--drift) / 2); width: var(--size); height: var(--size); border-radius: 50%; transform: translate(-50%, -50%); background: radial-gradient(circle closest-side, transparent 60%, rgba(255, 255, 255, 0.3) 61% 63%, transparent 64%), rgba(14, 16, 40, 0.42); border: 2px solid rgba(255, 255, 255, 0.45); opacity: 0.8; }
+.touch-stick::before, .touch-stick::after { content: ''; position: absolute; top: 50%; border: 7px solid transparent; opacity: 0.85; transform: translateY(-50%); }
+.touch-stick::before { left: 6px; border-left-width: 0; border-right-color: #fff; }
+.touch-stick::after { right: 6px; border-right-width: 0; border-left-color: #fff; }
+/* 滿舵時圓鈕剛好抵住外框，長度即為行程 */
+.touch-stick.is-held { --size: calc(var(--reach) * 2); opacity: 1; background-color: rgba(14, 16, 40, 0.55); border-color: #fff; }
+.touch-knob { position: absolute; z-index: 1; left: calc(50% - var(--knob) / 2); top: calc(50% - var(--knob) / 2); width: var(--knob); height: var(--knob); border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.95); background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 38%, rgba(214, 220, 240, 0.9) 42%); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
+.touch-stick.is-held .touch-knob { background: radial-gradient(circle, #ffe28a 38%, var(--sun) 42%); }
+
+.touch-cluster { position: absolute; right: var(--safe-r); bottom: var(--thumb-b); width: calc(var(--drift) + var(--gap) + var(--brake)); height: calc(var(--drift) + var(--gap) + var(--item)); }
+.touch .touch-btn { position: absolute; display: grid; place-items: center; align-content: center; border-radius: 50%; pointer-events: auto; background: rgba(14, 16, 40, 0.62); border: 3px solid rgba(255, 255, 255, 0.75); transition: transform 0.08s; }
+.touch .touch-btn > * { pointer-events: none; }
+.touch .touch-btn.is-pressed { transform: scale(0.93); background: rgba(255, 210, 62, 0.92); border-color: #fff; color: var(--ink); }
+.touch .touch-drift { right: 0; bottom: 0; width: var(--drift); height: var(--drift); font-size: clamp(21px, 3.4vmin, 27px); }
+.touch-drift small { font-size: clamp(12px, 1.9vmin, 15px); }
+.touch-drift small:empty { display: none; }
+.touch .touch-drift.is-launch { background: rgba(196, 30, 66, 0.92); }
+.touch .touch-drift.is-launch.is-pressed { background: #6bf0a4; }
+.touch .touch-drift[data-tier='1'] { box-shadow: 0 0 0 7px #45b4ff; }
+.touch .touch-drift[data-tier='2'] { box-shadow: 0 0 0 9px #ff9a2e; }
+.touch .touch-drift[data-tier='3'] { box-shadow: 0 0 0 11px #e85cff; }
+.touch .touch-brake { right: calc(var(--drift) + var(--gap)); bottom: 0; width: var(--brake); height: var(--brake); font-size: clamp(16px, 2.5vmin, 20px); }
+.touch .touch-item { right: calc((var(--drift) - var(--item)) / 2); bottom: calc(var(--drift) + var(--gap)); width: var(--item); height: var(--item); border-radius: 28%; }
+.touch .touch-item.is-filled { border-color: var(--sun); background: rgba(38, 42, 96, 0.8); }
+.touch .touch-item.is-filled.is-pressed { background: rgba(255, 210, 62, 0.92); }
+.touch .touch-item.is-aiming-back { transform: translateY(12px); border-color: var(--sky); }
+.touch-item-empty { font-size: 15px; opacity: 0.85; }
+.touch-item-icon, .touch-item-next { position: absolute; object-fit: contain; visibility: hidden; }
+.touch-item-icon { inset: 5%; width: 90%; height: 90%; }
+.touch-item-icon.is-shown, .touch-item-next.is-shown { visibility: visible; }
+.touch-item-icon.is-shown ~ b { position: absolute; right: 8%; bottom: 2%; font-size: 18px; text-shadow: 0 1px 3px #000; color: #fff; }
+.touch-item:has(.touch-item-icon.is-shown) .touch-item-empty { visibility: hidden; }
+.touch-item-next { left: -16px; top: -12px; width: 36px; height: 36px; border-radius: 10px; background: rgba(14, 16, 40, 0.85); border: 2px solid rgba(255, 255, 255, 0.7); }
+.touch-item-back { position: absolute; right: calc(100% + 10px); bottom: 4px; display: none; white-space: nowrap; font-size: clamp(13px, 2vmin, 16px); color: #fff; background: rgba(14, 16, 40, 0.75); border-radius: 6px; padding: 4px 8px; }
+.touch-item.is-filled .touch-item-back, .touch-item.is-aiming-back .touch-item-back { display: block; }
+.touch-item.is-aiming-back .touch-item-back { background: var(--sky); color: var(--ink); }
+
+.touch .touch-pause { position: absolute; top: var(--safe-t); right: var(--safe-r); width: var(--pause); height: var(--pause); border-radius: 14px; display: grid; place-items: center; pointer-events: auto; background: rgba(14, 16, 40, 0.62); }
+.touch-pause i { width: 16px; height: 18px; border: solid #fff; border-width: 0 5px; }
+.touch .touch-pause:active, .touch .touch-hint-close:active { background: var(--hot); }
+.touch-hint { display: none; }
+
+/* 左右手對調 */
+.touch.is-swapped .touch-zone { left: auto; right: 0; }
+.touch.is-swapped .touch-stick:not(.is-held) { left: calc(100% - var(--safe-r) - var(--stick) / 2 - 4px); }
+.touch.is-swapped .touch-cluster { right: auto; left: var(--safe-l); }
+.touch.is-swapped .touch-drift { right: auto; left: 0; }
+.touch.is-swapped .touch-brake { right: auto; left: calc(var(--drift) + var(--gap)); }
+.touch.is-swapped .touch-item { right: auto; left: calc((var(--drift) - var(--item)) / 2); }
+.touch.is-swapped .touch-item-back { right: auto; left: calc(100% + 10px); }
+.touch.is-swapped .touch-item-next { left: auto; right: -16px; }
+
+/* ── HUD：下方兩側讓給拇指，資訊移到上緣與中央 ── */
+html.is-touch .hud-items, html.is-touch .hud-ladder { display: none; }
+html.is-touch .hud-bottom-left { left: var(--safe-l); top: var(--safe-t); bottom: auto; display: flex; align-items: center; gap: 10px; }
+html.is-touch .hud-rank { font-size: calc(var(--u) * 7); }
+html.is-touch .hud-top-right { top: var(--safe-t); left: 50%; right: auto; transform: translateX(-50%); display: flex; align-items: baseline; gap: 14px; white-space: nowrap; }
+html.is-touch .hud-lap { font-size: calc(var(--u) * 2.5); }
+html.is-touch .hud-lap small { font-size: max(14px, 0.5em); }
+html.is-touch .hud-time { margin: 0; }
+html.is-touch .hud-best { margin: 0; font-size: max(12px, calc(var(--u) * 1.2)); }
+html.is-touch .hud-laps { display: none; }
+html.is-touch .hud-map { top: var(--safe-t); right: calc(var(--safe-r) + var(--pause) + 10px); bottom: auto; width: var(--map); height: var(--map); }
+html.is-touch .hud-speed { left: 50%; right: auto; bottom: var(--safe-b); transform: translateX(-50%); text-align: center; }
+html.is-touch .hud-speed-value { font-size: calc(var(--u) * 3); }
+html.is-touch .hud-speed small { font-size: 12px; }
+html.is-touch .hud-speed-bar { width: calc(var(--u) * 12); margin-top: 2px; }
+html.is-touch .hud-speed-bar i { transform-origin: left; }
+/* 暫停面板會壓到這兩項，名次、圈數與地圖則保留供查看 */
+html.is-touch body:has(.pause-screen) :is(.hud-speed, .hud-toast) { visibility: hidden; }
+html.is-touch .hud-tier { bottom: calc(var(--safe-b) + var(--u) * 3 + 24px); }
+html.is-touch .hud-warning { top: calc(var(--safe-t) + 34px); bottom: auto; white-space: nowrap; }
+html.is-touch .hud-toast { top: calc(var(--safe-t) + 76px); }
+html.is-touch .toast { font-size: max(13px, calc(var(--u) * 1.5)); max-width: 46vw; text-align: center; }
+
+@media (min-width: 600px) and (min-height: 600px) {
+  html.is-touch .hud-ladder { display: block; }
+  html.is-touch .hud-top-left { left: var(--safe-l); top: calc(var(--safe-t) + var(--u) * 7); }
+}
+
+/* ── 選單 ── */
+html.is-touch .screen { padding: max(14px, var(--safe-t)) max(20px, var(--safe-r)) max(14px, var(--safe-b)) max(20px, var(--safe-l)); overflow: hidden auto; overscroll-behavior: contain; }
+html.is-touch .btn { min-height: 48px; font-size: max(15px, calc(var(--u) * 1.5)); padding: 0.4em 1.2em; }
+/* 加深主色，白字對比達 4.5:1 */
+html.is-touch :is(.btn, .menu-item).is-primary:not(:active) { background: #d92b50; color: #fff; }
+html.is-touch .menu-item.is-primary:not(:active) small { color: #fff; }
+html.is-touch .seg { min-height: 48px; min-width: 56px; font-size: max(15px, calc(var(--u) * 1.4)); }
+html.is-touch .segments { padding: 0; }
+html.is-touch .seg:focus:not(.is-on) { background: transparent; color: inherit; transform: none; }
+html.is-touch :is(.btn, .seg, .menu-item, .char-card):active { background-color: var(--sun); color: var(--ink); }
+html.is-touch :is(.btn, .seg, button.track-card):active { transform: scale(0.96); }
+html.is-touch .screen-head { justify-content: flex-start; gap: 14px; }
+html.is-touch .screen-head h1 { font-size: max(24px, calc(var(--u) * 3)); }
+html.is-touch .back-btn { flex: none; }
+html.is-touch :is(.menu-item small, .track-body small, .track-meta, .track-order, .difficulty p, .setting-note, .gp-start p) { font-size: max(12px, calc(var(--u) * 1.2)); }
+
+html.is-touch :is(.title-screen, .pause-screen) { justify-content: safe center; }
+html.is-touch .menu-item { min-height: 56px; }
+html.is-touch .title-screen :is(.menu-item, .btn):not(.is-primary, :active) { background: rgba(24, 26, 60, 0.78); }
+html.is-touch .menu-row .btn { flex: 1; }
+
+html.is-touch .char-screen { justify-content: flex-end; }
+html.is-touch .char-screen .screen-head { margin-bottom: auto; }
+html.is-touch .char-grid { margin: 0; }
+html.is-touch .char-card.is-picked { outline: 3px solid #fff; background: var(--paint); }
+html.is-touch .char-card:not(.is-picked) { outline: none; background: rgba(10, 12, 32, 0.55); transform: none; }
+
+html.is-touch .track-screen { justify-content: safe center; gap: 12px; background: rgba(10, 11, 30, 0.82); }
+/* 說明文字行數不同時，各卡片的標題仍對齊 */
+html.is-touch .track-card { display: flex; align-items: flex-start; }
+html.is-touch .track-body { flex: 1; min-width: 0; }
+html.is-touch .track-body small { text-wrap: balance; }
+html.is-touch .difficulty { margin-left: auto; }
+html.is-touch .gp-start { gap: 14px; }
+
+/* 內容比螢幕長，標題列固定在上方，隨時可返回 */
+html.is-touch .panel-screen { justify-content: flex-start; padding-top: 0; gap: 10px; }
+html.is-touch .panel-screen .screen-head { position: sticky; top: 0; z-index: 2; flex: none; margin: 0 calc(max(20px, var(--safe-r)) * -1) 0 calc(max(20px, var(--safe-l)) * -1); padding: var(--safe-t) max(20px, var(--safe-r)) 8px max(20px, var(--safe-l)); background: #14152e; }
+html.is-touch .panel-screen .panel { flex: none; }
+html.is-touch .settings { width: 100%; max-width: 640px; padding: 14px 18px; gap: 10px; }
+html.is-touch .setting { font-size: max(15px, calc(var(--u) * 1.5)); min-height: 48px; grid-template-columns: 7em 1fr; }
+html.is-touch .setting input { height: 48px; }
+html.is-touch .help-grid { font-size: max(13px, calc(var(--u) * 1.12)); grid-template-columns: 1fr 1fr; gap: 12px; }
+html.is-touch .item-list { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+html.is-touch .item-list .item-icon { width: 36px; height: 36px; flex: none; }
+
+html.is-touch .tap-hint { position: absolute; right: max(20px, var(--safe-r)); bottom: max(20px, var(--safe-b)); font-size: 15px; font-weight: 700; text-shadow: 0 1px 4px #000; }
+html.is-touch .intro-card { margin-left: 0; padding-left: calc(var(--u) * 2.5); border-radius: 12px; }
+html.is-touch .pause-panel { padding: 14px 32px; gap: 8px; min-width: 260px; }
+html.is-touch .pause-panel h1 { font-size: 26px; }
+html.is-touch .result-screen { justify-content: safe center; }
+html.is-touch .result-list li { font-size: max(14px, calc(var(--u) * 1.6)); }
+html.is-touch .result-list small { font-size: 13px; }
+
+/* 手機橫放：高度有限，改為左右並排 */
+@media (orientation: landscape) and (max-height: 500px) {
+  html.is-touch .title-screen { flex-direction: row; align-items: safe center; justify-content: space-between; gap: 24px; background: linear-gradient(90deg, rgba(12, 12, 38, 0.72), rgba(12, 12, 38, 0.5)); }
+  html.is-touch .logo { margin: 0; }
+  html.is-touch .menu-list { width: 46%; }
+  html.is-touch .char-info { top: calc(var(--safe-t) + 60px); right: max(20px, var(--safe-r)); width: 33%; }
+  html.is-touch .char-info h2 { font-size: 34px; }
+  html.is-touch .char-info p { font-size: 14px; margin: 4px 0 8px; }
+  html.is-touch .stat { font-size: 13px; margin-bottom: 4px; grid-template-columns: 2.2em 1fr; }
+  html.is-touch .char-confirm { position: absolute; top: max(14px, var(--safe-t)); right: max(20px, var(--safe-r)); }
+  html.is-touch .settings { max-width: none; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+  html.is-touch .setting { grid-template-columns: 5.5em 1fr; }
+  html.is-touch .setting-note { grid-column: 1 / -1; }
+  html.is-touch .track-map { width: auto; height: 26vh; align-self: center; }
+  html.is-touch .track-card { padding: 10px; }
+  html.is-touch .difficulty { display: flex; flex-direction: row-reverse; align-items: center; gap: 12px; }
+  html.is-touch .difficulty p { margin: 0; max-width: 14em; }
+  html.is-touch .result-screen { align-items: stretch; background: rgba(10, 11, 34, 0.72); }
+  html.is-touch .result-list { width: 100%; grid-auto-flow: column; grid-template-rows: repeat(4, auto); grid-auto-columns: 1fr; gap: 6px 14px; }
+  html.is-touch .result-actions { justify-content: flex-end; }
+  html.is-touch .tt-result { align-self: flex-end; padding: 14px 28px; }
+}
+
+/* 直放 */
+@media (orientation: portrait) {
+  html.is-touch { --u: clamp(9px, 2.1vw, 16px); --thumb-b: max(var(--safe-b), 36px); }
+  html.is-touch .hud-top-right { flex-direction: column; align-items: center; gap: 2px; }
+  html.is-touch .hud-map { top: calc(var(--safe-t) + var(--pause) + 10px); right: var(--safe-r); }
+  html.is-touch .hud-warning { top: calc(var(--safe-t) + 66px); }
+  html.is-touch .hud-toast { top: calc(var(--safe-t) + var(--map) + 126px); }
+  html.is-touch .toast { max-width: 86vw; }
+  html.is-touch .touch-hint { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--map) + 66px); transform: translateX(-50%); display: flex; align-items: center; padding-left: 16px; border-radius: 24px; background: rgba(14, 16, 40, 0.82); font-size: 14px; white-space: nowrap; }
+  .touch .touch-hint-close { width: 48px; height: 48px; border-radius: 50%; background: transparent; font-size: 16px; pointer-events: auto; }
+  /* 標誌置於上方，選單靠近拇指 */
+  html.is-touch .title-screen { justify-content: flex-end; padding-bottom: calc(var(--safe-b) + 5vh); background: linear-gradient(180deg, rgba(12, 12, 38, 0.4), rgba(12, 12, 38, 0.72)); }
+  html.is-touch .logo { margin: auto 0; }
+  html.is-touch .menu-list { width: 100%; max-width: 480px; }
+  /* 能力值壓成兩排放在車輛上方，中段完整留給 3D 展示 */
+  html.is-touch .char-info { left: max(20px, var(--safe-l)); right: max(20px, var(--safe-r)); top: calc(max(14px, var(--safe-t)) + 58px); width: auto; display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 8px 14px; }
+  html.is-touch .char-info h2 { font-size: 30px; }
+  html.is-touch .char-info p { font-size: 14px; margin: 0; }
+  html.is-touch .stats { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; }
+  html.is-touch .stat { font-size: 14px; margin: 0; grid-template-columns: 2.2em 1fr; gap: 8px; }
+  html.is-touch .char-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html.is-touch .track-screen { justify-content: flex-start; }
+  html.is-touch .track-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: auto; }
+  html.is-touch .char-confirm { margin-top: 14px; }
+  html.is-touch .track-map { width: 80%; align-self: center; }
+  html.is-touch .difficulty { width: 100%; text-align: left; }
+}
+
+@media (orientation: portrait) and (min-width: 600px) {
+  html.is-touch .char-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  html.is-touch .char-info { top: calc(max(14px, var(--safe-t)) + 84px); }
+}
+
+/* 直放的手機：下方已被按鈕占滿，速度移到名次下方 */
+@media (orientation: portrait) and (max-width: 599px) {
+  html.is-touch .hud-speed { left: var(--safe-l); bottom: auto; top: calc(var(--safe-t) + var(--u) * 7 + 6px); transform: none; text-align: left; }
+  html.is-touch .hud-speed-bar { width: 84px; }
+  html.is-touch .hud-tier { bottom: calc(var(--thumb-b) + var(--drift) + var(--item) + var(--gap) + 16px); }
+  html.is-touch .setting { grid-template-columns: 1fr; gap: 4px; }
+  html.is-touch .help-grid, html.is-touch .item-list { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .touch .touch-btn { transition: none; }
+  html.is-touch :is(.btn, .seg, .menu-item, .char-card, .track-card, .hud-row) { transition: none; }
+}

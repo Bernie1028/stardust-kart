@@ -1,0 +1,109 @@
+import type { AudioEngine } from '../audio/AudioEngine';
+import { RaceAudio } from '../audio/RaceAudio';
+import { RaceView } from '../render/RaceView';
+import type { Stage } from '../render/Stage';
+import type { IconSet } from '../render/IconStudio';
+import { neutralInput } from '../sim/kart/Kart';
+import { RaceWorld, type RaceResult, type RaceSetup } from '../sim/race/RaceWorld';
+import { Hud } from '../ui/Hud';
+import { GhostPlayer, GhostRecorder } from './Ghost';
+import type { InputManager } from './InputManager';
+import type { GhostData } from './SaveData';
+
+const INTRO_TIME = 7.8;
+const FINISH_CELEBRATION = 3.4;
+
+export type SessionStage = 'intro' | 'racing' | 'celebrating' | 'done';
+
+export interface SessionDeps {
+  readonly stage: Stage;
+  readonly audio: AudioEngine;
+  readonly input: InputManager;
+  readonly icons: IconSet;
+  readonly hudHost: HTMLElement;
+}
+
+export interface SessionOptions {
+  readonly setup: RaceSetup;
+  readonly bestTime?: number;
+  readonly ghost: GhostData | null;
+  readonly onIntroEnd: () => void;
+  readonly onDone: (results: readonly RaceResult[], ghost: GhostData | null) => void;
+}
+
+/** 一場由玩家參與的比賽：把模擬、畫面、聲音與 HUD 接在一起，並控制開場與完賽演出。 */
+export class RaceSession {
+  readonly world: RaceWorld;
+  readonly view: RaceView;
+  paused = false;
+  stage: SessionStage = 'intro';
+  private readonly hud: Hud;
+  private readonly sound: RaceAudio;
+  private readonly playerInput = neutralInput();
+  private readonly recorder: GhostRecorder | null;
+  private readonly ghost: GhostPlayer | null;
+  private elapsed = 0;
+
+  constructor(private readonly deps: SessionDeps, private readonly options: SessionOptions) {
+    this.world = new RaceWorld(options.setup);
+    this.view = new RaceView(deps.stage, this.world);
+    this.view.cameraRig.setMode('intro');
+    this.hud = new Hud(this.world, deps.icons, options.bestTime);
+    this.hud.root.classList.add('is-hidden');
+    deps.hudHost.append(this.hud.root);
+    this.sound = new RaceAudio(deps.audio, this.world, this.world.player!);
+    const timeTrial = options.setup.mode === 'timeTrial';
+    this.recorder = timeTrial ? new GhostRecorder() : null;
+    this.ghost = timeTrial && options.ghost ? new GhostPlayer(this.view.scene, options.ghost) : null;
+  }
+
+  skipIntro(): void {
+    if (this.stage !== 'intro') return;
+    this.stage = 'racing';
+    this.deps.input.clearQueued();
+    this.view.cameraRig.setMode('chase');
+    this.hud.root.classList.remove('is-hidden');
+    this.options.onIntroEnd();
+  }
+
+  step(dt: number): void {
+    if (this.paused) return;
+    this.elapsed += dt;
+    if (this.stage === 'intro') {
+      if (this.elapsed > INTRO_TIME) this.skipIntro();
+      return;
+    }
+    this.deps.input.sample(this.playerInput, this.world.phase !== 'countdown');
+    this.world.step(dt, this.playerInput);
+    const player = this.world.player!;
+    if (!player.finished) this.recorder?.record(player, this.world.time);
+    if (this.world.phase !== 'finished') return;
+    if (this.stage === 'racing') {
+      this.stage = 'celebrating';
+      this.elapsed = 0;
+      this.view.cameraRig.setMode('orbit');
+      this.hud.root.classList.add('is-finished');
+    } else if (this.stage === 'celebrating' && this.elapsed > FINISH_CELEBRATION) {
+      this.stage = 'done';
+      this.hud.root.classList.add('is-hidden');
+      this.options.onDone(this.world.results(), this.recorder?.finish(player) ?? null);
+    }
+  }
+
+  render(alpha: number, dt: number): void {
+    const frameDt = this.paused ? 0 : dt;
+    this.view.cameraRig.lookBack = this.stage === 'racing' && this.deps.input.lookBack;
+    this.ghost?.update(this.world.time);
+    this.view.update(this.paused ? 1 : alpha, frameDt);
+    if (this.paused) return;
+    this.sound.update(frameDt);
+    this.hud.update();
+  }
+
+  dispose(): void {
+    this.sound.dispose();
+    this.hud.dispose();
+    this.ghost?.dispose();
+    this.view.dispose();
+  }
+}

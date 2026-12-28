@@ -1,0 +1,83 @@
+import { Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial } from 'three';
+import type { ThemeDef } from '../../data/types';
+import type { Ribbon } from '../../sim/track/Ribbon';
+import type { Track } from '../../sim/track/Track';
+import { buildStrip, type Facet } from './strip';
+
+const HEIGHT = 0.85;
+const THICKNESS = 0.45;
+/** 牆腳陰影與頂端飾條的高度。 */
+const FOOT = 0.2;
+const CAP = 0.13;
+const STRIPE_SAMPLES = 3;
+const GLOW = 1.9;
+
+/** 護欄與危險邊緣的發光線。與其他路面重疊的部分會自動開口。 */
+export const createBarriers = (track: Track, theme: ThemeDef): Group => {
+  const group = new Group();
+  const wall = new Color(theme.wall);
+  const accent = new Color(theme.wallAccent);
+  const glows = theme.id === 'neon' || theme.id === 'aurora';
+
+  for (const ribbon of track.ribbons) {
+    for (const side of [-1, 1] as const) {
+      const visible = visibleSamples(track, ribbon, side);
+      const open = side < 0 ? ribbon.leftOpen : ribbon.rightOpen;
+      const edgeOf = (i: number): number => ribbon.hw[i] + ribbon.shoulder;
+
+      const walls = buildStrip({
+        ribbon,
+        section: (i) => {
+          if (!visible[i] || open[i]) return null;
+          const color = Math.floor(i / STRIPE_SAMPLES) % 2 ? wall : accent;
+          return wallFacets(side, edgeOf(i), color, wall);
+        },
+      });
+      if (walls) {
+        const mesh = new Mesh(walls, new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: glows ? 0.3 : 0 }));
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      }
+
+      const lines = buildStrip({
+        ribbon,
+        section: (i) => {
+          if (!visible[i] || (!glows && !open[i])) return null;
+          const inner = edgeOf(i) - (open[i] ? 0.35 : -THICKNESS * 0.25);
+          const dy = open[i] ? -0.02 : HEIGHT + 0.03;
+          const outer = inner + (open[i] ? 0.35 : THICKNESS * 0.5);
+          return [{ a: { lateral: side < 0 ? -outer : inner, dy }, b: { lateral: side < 0 ? -inner : outer, dy } }];
+        },
+      });
+      if (lines) group.add(new Mesh(lines, new MeshBasicMaterial({ color: accent.clone().multiplyScalar(GLOW) })));
+    }
+  }
+  return group;
+};
+
+const wallFacets = (side: 1 | -1, edge: number, color: Color, top: Color): Facet[] => {
+  const inner = edge * side;
+  const outer = (edge + THICKNESS) * side;
+  const bevel = (edge + 0.1) * side;
+  const low = -0.3;
+  const facets: Facet[] = [
+    { a: { lateral: inner, dy: low }, b: { lateral: inner, dy: FOOT }, color: color.clone().multiplyScalar(0.3), colorB: color.clone().multiplyScalar(0.62) },
+    { a: { lateral: inner, dy: FOOT }, b: { lateral: bevel, dy: HEIGHT - CAP }, color: color.clone().multiplyScalar(0.8), colorB: color },
+    { a: { lateral: bevel, dy: HEIGHT - CAP }, b: { lateral: bevel, dy: HEIGHT }, color: top },
+    { a: { lateral: bevel, dy: HEIGHT }, b: { lateral: outer, dy: HEIGHT }, color: top },
+    { a: { lateral: outer, dy: HEIGHT }, b: { lateral: outer, dy: low - 1 }, color },
+  ];
+  // 左側需要反向以維持面朝外
+  return side > 0 ? facets : facets.map(({ a, b, color: c, colorB }) => ({ a: b, b: a, color: colorB ?? c, colorB: c }));
+};
+
+const visibleSamples = (track: Track, ribbon: Ribbon, side: 1 | -1): boolean[] => {
+  const p = { x: 0, y: 0, z: 0 };
+  return Array.from({ length: ribbon.count }, (_, i) => {
+    const s = i * ribbon.step;
+    if (ribbon === track.main && track.isGapAt(s)) return false;
+    ribbon.pointAt(s, side * (ribbon.hw[i] + ribbon.shoulder), p);
+    return !track.isInsideOther(ribbon, p.x, p.y, p.z, 0.3);
+  });
+};

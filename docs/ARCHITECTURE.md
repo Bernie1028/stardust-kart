@@ -1,0 +1,84 @@
+# 架構說明
+
+## 分層
+
+```
+app      流程與組裝：Game、RaceSession、輸入、存檔、幽靈車
+ui       選單與 HUD（HTML / CSS）
+render   畫面（Three.js）      audio   音樂與音效（Web Audio）
+          └────── 只讀取 sim 的狀態，並訂閱它的事件 ──────┘
+sim      比賽模擬：賽道、車輛物理、道具、AI、排名、積分
+data     角色、道具、難度、賽道（純資料）
+core     數學、亂數、事件匯流排、固定步長迴圈
+```
+
+相依方向只能由上往下。`sim` 不知道畫面與聲音的存在，只透過 `EventBus<SimEvent>` 對外說明發生了什麼事。
+
+## 三條規定
+
+由 `tests/portability.test.ts` 與 `tests/replay.test.ts` 自動檢查。
+
+1. **`sim/` 不引用 Three.js**，向量運算也不行，並且不使用瀏覽器 API。
+2. **`data/` 只放可以轉成 JSON 的純資料**，不含函式與類別。
+3. **重播比對**：固定種子與輸入，軌跡必須在容許誤差內與基準檔一致。
+
+## 核心決定
+
+| 決定 | 原因 |
+| --- | --- |
+| 模擬固定 60Hz，畫面內插 | 60、120、144Hz 螢幕手感一致，結果可重現 |
+| 賽道以解析式查詢（Ribbon），不做網格碰撞 | 每台車每步的成本固定，且不會卡在三角形接縫 |
+| 亂數一律來自 `Rng` | 重播與測試需要可重現；只有畫面與音色的裝飾可用 `Math.random` |
+| AI 只能輸出 `KartInput` | 與玩家受相同物理限制 |
+| 註冊表使用 `Record<Id, …>` | 新增道具或主題時漏寫實作會編譯失敗 |
+
+### 可變狀態的例外
+
+設定資料、積分、存檔都是不可變的，更新時建立新物件。`Kart`、道具實體與粒子則會原地修改：它們每秒更新 60 次以上，若每次配置新物件，垃圾回收會造成掉幀。修改只發生在 `sim` 的 step 內，`render` 與 `audio` 不得寫入。
+
+## 一個影格
+
+1. `FixedLoop` 依經過時間執行 0 到數次 `RaceSession.step`
+2. `InputManager.sample` → `RaceWorld.step`：AI、物理、碰撞、道具、排名，並發出事件
+3. 事件同步觸發粒子、鏡頭晃動、音效與 HUD 提示
+4. `RaceView.update(alpha)` 內插車輛位置，`Stage.render` 執行後製；影格過慢時自動降低解析度
+
+## 輸入
+
+鍵盤、手把與觸控都由 `InputManager` 轉成同一個 `KartInput`，`sim` 不知道輸入來自哪裡。
+
+- `TouchInput` 只處理手勢運算，不碰 DOM，因此可以直接測試；`TouchControls` 負責畫面元件，並把指標事件轉交給它。
+- `InputMode` 依最後使用的裝置切換介面。桌面瀏覽器可用 `?touch=1` 強制顯示觸控介面。
+
+## 光影
+
+- `render/shading.ts` 是修改 Three.js 內建著色器的唯一入口：限制最高亮度、讓霧氣朝太陽染色、加上邊緣光。升級 Three.js 時先檢查這個檔案。
+- 縫隙陰影以 `bakeOcclusion` 直接烘進頂點色，不增加執行成本；車底另有 `ContactShadow`。
+- 自訂著色器使用 `pow` 時，底數必須先以 `max(…, 0.0)` 保護。負數會產生無效像素，再被泛光擴散成整片色塊。
+
+## 擴充
+
+**角色**：在 `data/characters.ts` 加一筆。新的耳型或車型需在 `render/kart/` 的對應表補上造型。
+
+**賽道**：在 `data/tracks/` 新增檔案並加入 `index.ts`。控制點編號 `at` 可為小數，`lane` 為 -1（左）到 1（右）。執行賽道測試會檢查彎道半徑、岔路接合與 AI 是否能完賽；`MAP=輸出.svg npx vitest run tests/map.test.ts` 可輸出俯視圖。
+
+**道具**：在 `data/types.ts` 的 `ItemId` 與 `data/items.ts` 加入定義，接著依編譯錯誤補上：`sim/items/behaviors`（效果與 AI 使用時機）、`render/items/models`（圖示）、`audio/RaceAudio`（音效）。
+
+**樂曲**：在 `audio/music/songs.ts` 以文字樂譜撰寫，測試會檢查小節長度與和聲。
+
+**手感**：全部集中在 `sim/kart/tuning.ts`。改完請跑 `tests/drift-reward.test.ts`（甩尾必須比不甩尾快 4% 以上）、平衡報表，並更新重播基準。
+
+## 移植到 Unity 或其他引擎
+
+| 部分 | 做法 |
+| --- | --- |
+| `data` | 匯出成 JSON 直接使用 |
+| `core`、`sim` | 規則、公式與結構可逐檔翻譯成 C#，不需要重新設計 |
+| `tests/fixtures/replay.json` | 餵入相同輸入並比對軌跡，確認翻譯後手感一致 |
+| `render`、`audio`、`ui`、`app` | 需要重寫，仍以相同事件清單接上 |
+
+注意事項：
+
+- 本專案為 y 向上，前進方向 `(sin yaw, cos yaw)`，右方 `(-cos yaw, sin yaw)`，屬右手座標。Unity 為左手座標，匯入時需翻轉一個水平軸。
+- JavaScript 為雙精度浮點數，C# 若改用 `float` 會有微小差異，因此重播比對採容許誤差。
+- 沿用本專案的車輛公式，不要改用 WheelCollider，否則手感會不同。

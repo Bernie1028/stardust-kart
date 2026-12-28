@@ -1,0 +1,181 @@
+/**
+ * 遊戲資料的型別。規則：data/ 只能放可以無損轉成 JSON 的純資料（由 tests/portability.test.ts 檢查），
+ * 這樣換引擎時可以直接匯出沿用。
+ */
+
+export type EdgeKind = 'wall' | 'open';
+export type SurfaceKind = 'road' | 'dirt' | 'ice';
+
+/** 賽道控制點。座標單位為公尺（乘上 TrackDef.scale 之前）。 */
+export interface ControlPoint {
+  readonly x: number;
+  readonly z: number;
+  readonly y: number;
+  /** 路面半寬，省略時使用賽道預設值。 */
+  readonly hw?: number;
+  readonly left?: EdgeKind;
+  readonly right?: EdgeKind;
+  /** 高架路段：地形不會貼合路面。 */
+  readonly bridge?: boolean;
+}
+
+/**
+ * 賽道物件的位置。
+ * at：以控制點編號表示的位置，3.5 代表第 3 與第 4 個控制點之間。
+ * lane：橫向位置，-1 為路面左緣、1 為右緣。
+ * branch：岔路編號，省略代表主線。
+ */
+export interface Placement {
+  readonly at: number;
+  readonly lane: number;
+  readonly branch?: number;
+}
+
+export interface BranchDef {
+  readonly from: number;
+  readonly to: number;
+  readonly hw: number;
+  readonly surface: SurfaceKind;
+  /** AI 選擇這條岔路的機率。 */
+  readonly aiChance: number;
+  readonly points: readonly ControlPoint[];
+}
+
+export interface RampDef extends Placement {
+  readonly halfWidth: number;
+  readonly length: number;
+  readonly height: number;
+}
+
+export interface ItemRowDef {
+  readonly at: number;
+  readonly lanes: readonly number[];
+  readonly branch?: number;
+}
+
+export interface CoinRowDef extends Placement {
+  readonly count: number;
+}
+
+export interface HazardDef {
+  readonly at: number;
+  /** 左右擺動幅度（占路面半寬的比例）。 */
+  readonly span: number;
+  readonly period: number;
+  readonly phase: number;
+}
+
+export interface RangeDef {
+  readonly from: number;
+  readonly to: number;
+}
+
+export interface ZoneDef extends RangeDef {
+  readonly surface: SurfaceKind;
+}
+
+export type ThemeId = 'coral' | 'canyon' | 'aurora' | 'neon';
+
+export interface ThemeDef {
+  readonly id: ThemeId;
+  readonly skyTop: string;
+  readonly skyHorizon: string;
+  readonly skyBottom: string;
+  readonly sunColor: string;
+  readonly sunIntensity: number;
+  /** 太陽方向：方位角與仰角（度）。 */
+  readonly sunAzimuth: number;
+  readonly sunElevation: number;
+  readonly ambient: number;
+  readonly cloudiness: number;
+  readonly stars: number;
+  readonly aurora: number;
+  readonly fogColor: string;
+  readonly fogNear: number;
+  readonly fogFar: number;
+  readonly road: string;
+  readonly line: string;
+  readonly curbA: string;
+  readonly curbB: string;
+  readonly ground: string;
+  readonly groundAlt: string;
+  readonly cliff: string;
+  readonly wall: string;
+  readonly wallAccent: string;
+  readonly exposure: number;
+  readonly bloom: number;
+}
+
+export interface TrackDef {
+  readonly id: string;
+  readonly name: string;
+  readonly tagline: string;
+  readonly stars: 1 | 2 | 3 | 4;
+  readonly laps: number;
+  readonly scale: number;
+  readonly hw: number;
+  readonly shoulder: number;
+  readonly bank: number;
+  readonly points: readonly ControlPoint[];
+  readonly branches: readonly BranchDef[];
+  readonly zones: readonly ZoneDef[];
+  readonly gaps: readonly RangeDef[];
+  readonly boostPads: readonly Placement[];
+  readonly ramps: readonly RampDef[];
+  readonly itemRows: readonly ItemRowDef[];
+  readonly coinRows: readonly CoinRowDef[];
+  readonly hazards: readonly HazardDef[];
+  readonly theme: ThemeDef;
+}
+
+export type EarStyle = 'rabbit' | 'fox' | 'bear' | 'cat' | 'frog' | 'antenna' | 'horn' | 'crest';
+export type KartStyle = 'classic' | 'wedge' | 'buggy';
+
+/** 角色能力值 1（弱）到 5（強）。 */
+export interface CharacterStats {
+  readonly speed: number;
+  readonly accel: number;
+  readonly handling: number;
+  readonly weight: number;
+}
+
+export interface CharacterDef {
+  readonly id: string;
+  readonly name: string;
+  readonly title: string;
+  readonly stats: CharacterStats;
+  readonly fur: string;
+  readonly furAlt: string;
+  readonly paint: string;
+  readonly paintAlt: string;
+  readonly ears: EarStyle;
+  readonly kart: KartStyle;
+}
+
+export type ItemId =
+  | 'turbo' | 'turbo3' | 'disc' | 'seeker' | 'slime'
+  | 'shield' | 'bomb' | 'prism' | 'emp' | 'comet';
+
+export interface ItemDef {
+  readonly id: ItemId;
+  readonly name: string;
+  readonly hint: string;
+  readonly uses: number;
+  /** 名次 1 到 8 的抽中權重。 */
+  readonly weights: readonly number[];
+}
+
+export type DifficultyId = 'easy' | 'normal' | 'hard';
+
+export interface DifficultyDef {
+  readonly id: DifficultyId;
+  readonly name: string;
+  readonly hint: string;
+  readonly speedScale: number;
+  /** AI 技術 0 到 1：影響甩尾、走線與用道具的精準度。 */
+  readonly aiSkill: number;
+  /** AI 極速倍率（相對玩家）。 */
+  readonly aiPace: number;
+  /** 追趕機制強度。 */
+  readonly rubberBand: number;
+}

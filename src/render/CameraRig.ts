@@ -1,0 +1,160 @@
+import { Vector3, type PerspectiveCamera } from 'three';
+import { clamp, damp, dampAngle, lerp, lerpAngle } from '../core/math';
+import type { Kart } from '../sim/kart/Kart';
+import { TUNING } from '../sim/kart/tuning';
+import type { Track } from '../sim/track/Track';
+import type { KartView } from './kart/KartView';
+
+export type CameraMode = 'chase' | 'intro' | 'orbit' | 'tv';
+
+const BASE_FOV = 64;
+const BOOST_FOV = 15;
+const DISTANCE = 6.1;
+const HEIGHT = 2.95;
+const LOOK_HEIGHT = 1.35;
+const TV_SWITCH_DISTANCE = 75;
+const PORTRAIT_FOV_BONUS = 16;
+
+/** 追尾、開場巡禮、完賽環繞與展示賽四種鏡頭。 */
+export class CameraRig {
+  mode: CameraMode = 'chase';
+  lookBack = false;
+  private yaw = 0;
+  private fov = BASE_FOV;
+  private y = 0;
+  private side = 0;
+  private distance = DISTANCE;
+  private trauma = 0;
+  private modeTime = 0;
+  private snapped = false;
+  private readonly tvSpot = new Vector3();
+  private readonly look = new Vector3();
+  private hasTvSpot = false;
+
+  constructor(private readonly camera: PerspectiveCamera, private readonly track: Track) {}
+
+  setMode(mode: CameraMode): void {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.modeTime = 0;
+    this.snapped = false;
+    this.hasTvSpot = false;
+  }
+
+  /** 立即對齊目標，用於開場與重生。 */
+  snap(): void {
+    this.snapped = false;
+  }
+
+  shake(amount: number): void {
+    this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  update(kart: Kart, view: KartView, alpha: number, dt: number): void {
+    this.modeTime += dt;
+    if (this.mode === 'intro') this.updateIntro();
+    else if (this.mode === 'orbit') this.updateOrbit(view);
+    else if (this.mode === 'tv') this.updateTv(view);
+    else this.updateChase(kart, view, alpha, dt);
+    this.applyShake(dt);
+  }
+
+  private updateChase(kart: Kart, view: KartView, alpha: number, dt: number): void {
+    const target = view.root.position;
+    const heading = kart.spinTime > 0 ? kart.moveYaw : lerpAngle(kart.moveYaw, view.yaw, 0.72);
+    const boost = kart.comet > 0 ? 1.35 : kart.boostTime > 0 ? 1 : kart.prism > 0 ? 0.4 : 0;
+    const speedRatio = clamp(kart.speed / TUNING.topSpeed, 0, 1.4);
+    if (!this.snapped) {
+      this.snapped = true;
+      this.yaw = heading;
+      this.y = target.y;
+      this.fov = BASE_FOV;
+      this.distance = DISTANCE;
+      this.side = 0;
+    }
+    this.yaw = dampAngle(this.yaw, heading, kart.driftDir !== 0 ? 5 : 7.5, dt);
+    // 高度平滑：小跳不晃動，大落差仍跟得上
+    const wantedY = kart.hopping ? this.y : lerp(kart.prevY, kart.y, alpha);
+    this.y = damp(this.y, wantedY, kart.grounded ? 14 : 7, dt);
+    this.side = damp(this.side, -kart.driftDir * 0.75 - kart.steer * 0.25, 3.5, dt);
+    this.distance = damp(this.distance, DISTANCE + speedRatio * 0.5 + boost * 0.75, 4, dt);
+    this.fov = damp(this.fov, BASE_FOV + speedRatio * 5 + boost * BOOST_FOV, boost > 0 ? 7 : 3, dt);
+
+    const yaw = this.lookBack ? this.yaw + Math.PI : this.yaw;
+    const sin = Math.sin(yaw);
+    const cos = Math.cos(yaw);
+    const rightX = -cos;
+    const rightZ = sin;
+    this.camera.position.set(
+      target.x - sin * this.distance + rightX * this.side,
+      this.y + HEIGHT,
+      target.z - cos * this.distance + rightZ * this.side,
+    );
+    this.look.set(target.x + sin * 5, this.y + LOOK_HEIGHT, target.z + cos * 5);
+    this.camera.lookAt(this.look);
+    this.setFov(this.fov);
+  }
+
+  /** 開場沿賽道倒退巡禮，帶玩家認識場景。 */
+  private updateIntro(): void {
+    const { main } = this.track;
+    const shot = Math.floor(this.modeTime / 2.6) % 3;
+    const t = (this.modeTime % 2.6) / 2.6;
+    const starts = [0.36, 0.68, 0.955];
+    const s = main.length * starts[shot] + t * 26;
+    const side = shot === 1 ? -1 : 1;
+    main.pointAt(s, side * (12 - t * 7), this.camera.position);
+    this.camera.position.y += lerp(13, 6, t) + (shot === 0 ? 7 : 0);
+    main.pointAt(s + 46, 0, this.look);
+    this.look.y += 2;
+    this.camera.lookAt(this.look);
+    this.setFov(56);
+  }
+
+  private updateOrbit(view: KartView): void {
+    const target = view.root.position;
+    const angle = view.yaw + 0.7 + this.modeTime * 0.35;
+    const p = this.camera.position;
+    p.set(target.x + Math.sin(angle) * 5.6, target.y + 2.1, target.z + Math.cos(angle) * 5.6);
+    this.look.set(target.x, target.y + 0.95, target.z);
+    this.camera.lookAt(this.look);
+    this.setFov(52);
+  }
+
+  /** 路邊固定機位，車輛遠離後切換到下一個位置。 */
+  private updateTv(view: KartView): void {
+    const target = view.root.position;
+    const tooFar = this.tvSpot.distanceTo(target) > TV_SWITCH_DISTANCE;
+    if (!this.hasTvSpot || tooFar) {
+      const { main } = this.track;
+      const cursor = view.kart.cursor;
+      const ahead = main.wrapS(cursor.mainS + 48);
+      const i = main.indexAt(ahead);
+      const side = Math.random() < 0.5 ? 1 : -1;
+      main.pointAt(ahead, side * (main.hw[i] + main.shoulder - 1), this.tvSpot);
+      this.tvSpot.y += 2 + Math.random() * 3.5;
+      this.hasTvSpot = true;
+    }
+    this.camera.position.copy(this.tvSpot);
+    this.look.set(target.x, target.y + 1, target.z);
+    this.camera.lookAt(this.look);
+    this.setFov(clamp(1500 / Math.max(14, this.tvSpot.distanceTo(target)), 26, 66));
+  }
+
+  private setFov(fov: number): void {
+    // 直式畫面加寬視野，避免看不到彎道
+    const wanted = Math.min(100, fov + (this.camera.aspect < 1 ? PORTRAIT_FOV_BONUS : 0));
+    if (Math.abs(this.camera.fov - wanted) < 0.01) return;
+    this.camera.fov = wanted;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private applyShake(dt: number): void {
+    this.trauma = Math.max(0, this.trauma - dt * 1.7);
+    if (this.trauma <= 0) return;
+    const power = this.trauma * this.trauma;
+    this.camera.position.x += (Math.random() - 0.5) * power * 0.55;
+    this.camera.position.y += (Math.random() - 0.5) * power * 0.55;
+    this.camera.rotation.z += (Math.random() - 0.5) * power * 0.05;
+  }
+}

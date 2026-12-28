@@ -1,0 +1,37 @@
+import type { TrackDef } from '../types';
+
+/** 中階賽道：八字形立體交叉，考驗高速彎甩尾與大跳台特技。 */
+export const EMBER_CANYON: TrackDef = {
+  id: 'ember-canyon', name: '餘燼峽谷', tagline: '橫跨峽谷的八字天橋', stars: 2,
+  laps: 3, scale: 1.18, hw: 8.5, shoulder: 5, bank: 6,
+  points: [
+    { x: 0, z: 0, y: 1 }, { x: 0, z: 80, y: 1 }, { x: -28, z: 150, y: 4 }, { x: -95, z: 182, y: 9 },
+    { x: -162, z: 145, y: 14 }, { x: -158, z: 76, y: 17 }, { x: -85, z: 46, y: 17 }, { x: -40, z: 42, y: 17, bridge: true },
+    { x: 0, z: 40, y: 17, bridge: true }, { x: 40, z: 40, y: 17, bridge: true }, { x: 90, z: 52, y: 15 }, { x: 150, z: 58, y: 13 },
+    { x: 200, z: 12, y: 11, hw: 9.5 }, { x: 190, z: -62, y: 8 }, { x: 138, z: -108, y: 5 }, { x: 84, z: -92, y: 3 },
+    { x: 44, z: -128, y: 2 }, { x: 4, z: -92, y: 1 },
+  ],
+  branches: [
+    { from: 11.4, to: 14.9, hw: 4.4, surface: 'dirt', aiChance: 0.25,
+      points: [{ x: 150, z: 6, y: 11 }, { x: 140, z: -38, y: 8 }, { x: 117, z: -72, y: 5 }] },
+  ],
+  zones: [], gaps: [],
+  boostPads: [{ at: 0.9, lane: -0.4 }, { at: 6.6, lane: 0 }, { at: 12.9, lane: 0.5 }, { at: 16.6, lane: -0.4 }],
+  ramps: [{ at: 10.6, lane: 0, halfWidth: 5, length: 10, height: 2.4 }, { at: 2.6, lane: -0.5, halfWidth: 3, length: 8, height: 1.8 }],
+  itemRows: [
+    { at: 1.5, lanes: [-0.7, -0.25, 0.25, 0.7] }, { at: 5.4, lanes: [-0.7, -0.25, 0.25, 0.7] },
+    { at: 9.4, lanes: [-0.6, -0.2, 0.2, 0.6] }, { at: 15.5, lanes: [-0.7, -0.25, 0.25, 0.7] },
+  ],
+  coinRows: [
+    { at: 0.4, lane: 0.5, count: 5 }, { at: 3.5, lane: -0.5, count: 5 }, { at: 7.6, lane: 0, count: 5 },
+    { at: 10.72, lane: 0, count: 5 }, { at: 13.6, lane: 0.4, count: 4 }, { at: 1.2, lane: 0, count: 4, branch: 0 },
+  ],
+  hazards: [{ at: 4.4, span: 0.7, period: 5.5, phase: 0 }, { at: 13.3, span: 0.7, period: 6.5, phase: 0.4 }],
+  theme: {
+    id: 'canyon', skyTop: '#3b4f9e', skyHorizon: '#ffb27a', skyBottom: '#c46a4a', sunColor: '#ffe0b8', sunIntensity: 3.7,
+    sunAzimuth: 300, sunElevation: 29, ambient: 0.95, cloudiness: 0.45, stars: 0.05, aurora: 0,
+    fogColor: '#eda77c', fogNear: 160, fogFar: 950,
+    road: '#8c7f7e', line: '#ffe9c4', curbA: '#e8502e', curbB: '#ffe8c9', ground: '#dfa86c', groundAlt: '#c27a4a',
+    cliff: '#b9603f', wall: '#8a5a3c', wallAccent: '#ffcf5c', exposure: 1.0, bloom: 0.55,
+  },
+};

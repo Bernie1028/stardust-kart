@@ -1,0 +1,91 @@
+import { Color, MeshStandardMaterial, TorusGeometry, Vector3, type BufferAttribute, type BufferGeometry } from 'three';
+import { valueNoise } from '../../core/noise';
+import { bakeOcclusion, ball, box, capsule, cylinder, GeoBuilder, lathe } from '../geometry';
+import { addBalloons, addBridgePillars, addTo, grassGeometry, rockGeometry } from './common';
+import { bushGeometry } from './foliage';
+import type { SceneryBuilder } from './index';
+import { scatter, type SceneryContext } from './scatter';
+import { addTrackside } from './trackside';
+import { createWindMaterial } from './wind';
+
+const cactusGeometry = (arms: number): BufferGeometry => {
+  const green = '#5f8f4a';
+  const builder = new GeoBuilder().add(capsule(0.36, 2.6), green, { at: [0, 1.6, 0] });
+  for (let i = 0; i < arms; i++) {
+    const side = i % 2 ? 1 : -1;
+    const y = 1.5 + i * 0.45;
+    builder.add(capsule(0.22, 0.5), green, { at: [side * 0.55, y, 0], rot: [0, 0, Math.PI / 2] });
+    builder.add(capsule(0.22, 0.9), '#6f9f55', { at: [side * 0.88, y + 0.5, 0] });
+  }
+  return builder.add(ball(0.16, 8), '#ff7a9a', { at: [0, 3.3, 0], scale: [1.4, 0.7, 1.4] }).build();
+};
+
+const STRATA = ['#b0603d', '#c97c50', '#d99a6a', '#b86a45', '#e6b88a', '#c4724a', '#a5583a'].map((c) => new Color(c));
+
+/** 以雜訊擾動表面並依高度塗上岩層，讓基本形狀看起來像風化的砂岩。 */
+const weather = (geometry: BufferGeometry, seed: number, amount: number, layer: number): BufferGeometry => {
+  const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  const color = geometry.getAttribute('color') as BufferAttribute;
+  for (let i = 0; i < position.count; i++) {
+    const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+    const n = valueNoise(x * 0.55 + z * 0.4 + seed * 7, y * 0.6 + z * 0.35 + seed) - 0.5;
+    const ledge = Math.sin(y * 2.1 + seed) * 0.35;
+    const push = (n + ledge * 0.5) * amount;
+    position.setXYZ(i, x + normal.getX(i) * push, y, z + normal.getZ(i) * push);
+    const band = STRATA[Math.abs(Math.floor(y / layer + n * 0.9 + seed)) % STRATA.length];
+    band.toArray(color.array, i * 3);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+};
+
+/** 下寬上窄、頂部有帽岩的風化岩柱。 */
+const spireGeometry = (seed: number): BufferGeometry => {
+  const outline: [number, number][] = [[4.6, 0]];
+  for (let i = 1; i <= 20; i++) {
+    const t = i / 20;
+    const waist = 3.5 - t * 1.6 + Math.sin(t * 9 + seed * 2) * 0.3;
+    outline.push([i > 17 ? waist + 0.75 : waist, t * 19]);
+  }
+  outline.push([1.6, 19.7], [0.01, 19.9]);
+  return bakeOcclusion(weather(new GeoBuilder().add(lathe(outline, 13), '#ffffff').build(), seed, 0.9, 1.5), 0, 9, 0.6);
+};
+
+/** 橫跨賽道的天然石拱。 */
+const addArch = (ctx: SceneryContext, at: number): void => {
+  const { main } = ctx.track;
+  const s = main.distanceAt(at);
+  const i = main.indexAt(s);
+  const half = main.hw[i] + main.shoulder + 4.5;
+  // 內緣保留餘裕，風化擾動後仍不會侵入路面
+  const builder = new GeoBuilder().add(new TorusGeometry(half + 0.6, 3, 9, 34, Math.PI), '#ffffff', { scale: [1, 1.15, 1.25] });
+  for (const side of [-1, 1]) builder.add(lathe([[5.4, -6], [4.6, -2], [3.9, 1.5], [3, 3.5]], 13), '#ffffff', { at: [side * (half + 1), 0, 0] });
+  const mesh = addTo(ctx, bakeOcclusion(weather(builder.build(), at, 0.8, 1.3), -2, 8, 0.62), 0.95);
+  const p = new Vector3();
+  main.pointAt(s, 0, p);
+  mesh.position.copy(p);
+  mesh.rotation.y = main.yawAt(s);
+};
+
+const skullSign = (): BufferGeometry =>
+  new GeoBuilder().add(cylinder(0.12, 0.14, 3, 8), '#7a4d30', { at: [0, 1.5, 0] }).add(box(2.2, 0.8, 0.14, 0.05), '#c98a52', { at: [0, 2.5, 0.1], rot: [0, 0, 0.06] }).build();
+
+/** 夕陽峽谷：岩柱、石拱、仙人掌與熱氣球。 */
+export const buildCanyon: SceneryBuilder = (ctx) => {
+  const stone = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
+  for (const seed of [1, 2, 3]) scatter(ctx, { geometry: spireGeometry(seed), material: stone, count: 26, edge: [11, 95], scale: [0.7, 2.4], sink: 1.5, maxSlope: 1.4, tilt: 0.04 });
+  for (const seed of [5, 6, 7]) scatter(ctx, { geometry: rockGeometry(seed, '#b86a45', '#dda070'), material: stone, count: 95, edge: [2.5, 60], scale: [0.4, 2.6], maxSlope: 2, tilt: 0.5, sink: 0.25 });
+  const sage = createWindMaterial(0.01);
+  scatter(ctx, { geometry: bushGeometry(['#8f9a5a', '#a8ad6b', '#77854c'], 3), material: sage, count: 300, edge: [2, 60], scale: [0.4, 1.1], maxSlope: 0.6 });
+  const plant = createWindMaterial(0.0006);
+  for (const arms of [1, 2, 3]) scatter(ctx, { geometry: cactusGeometry(arms), material: plant, count: 75, edge: [2.5, 55], scale: [0.7, 1.5], maxSlope: 0.5 });
+  const shrub = createWindMaterial(0.25);
+  scatter(ctx, { geometry: grassGeometry('#8a6a35', '#e3c06a', 18, 0.8, 5), material: shrub, count: 2600, edge: [1.4, 34], scale: [0.7, 1.7], castShadow: false, maxSlope: 0.6 });
+  scatter(ctx, { geometry: skullSign(), material: new MeshStandardMaterial({ vertexColors: true }), count: 14, edge: [2, 7], scale: [0.9, 1.2], maxSlope: 0.3 });
+  addTrackside(ctx);
+  addArch(ctx, 3.1);
+  addArch(ctx, 13.4);
+  addBridgePillars(ctx, '#a4603c', -4, 8);
+  return addBalloons(ctx, 7, 48);
+};
