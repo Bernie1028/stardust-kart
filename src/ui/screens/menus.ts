@@ -1,12 +1,15 @@
 import { CHARACTERS } from '../../data/characters';
 import { DIFFICULTIES } from '../../data/difficulty';
-import { TRACKS } from '../../data/tracks';
+import { TRACKS, trackById } from '../../data/tracks';
 import type { CharacterDef, DifficultyId, TrackDef } from '../../data/types';
 import type { IconSet } from '../../render/IconStudio';
+import { nextGoal } from '../../app/goals';
 import type { SaveState } from '../../app/SaveData';
+import type { GrandPrix } from '../../sim/race/GrandPrix';
 import { Track } from '../../sim/track/Track';
 import { button, formatTime, h, icon, screenHead } from '../dom';
 import { drawTrackMap } from '../minimap';
+import { cupRecord, trophyShelf } from '../trophies';
 import type { Screen } from '../UiManager';
 
 export type ModeId = 'grandPrix' | 'single' | 'timeTrial';
@@ -17,19 +20,32 @@ const hints = (...pairs: (readonly [string, string])[]): HTMLElement =>
 const MENU_HINTS = hints.bind(null, ['↑↓←→', '選擇'], ['Enter', '確定'], ['Esc', '返回']);
 
 interface TitleOptions {
+  readonly icons: IconSet;
+  readonly save: SaveState;
+  /** 可接續的大獎賽。 */
+  readonly resumable: GrandPrix | null;
+  readonly onResume: () => void;
   readonly onMode: (mode: ModeId) => void;
   readonly onHelp: () => void;
   readonly onSettings: () => void;
 }
 
-export const titleScreen = ({ onMode, onHelp, onSettings }: TitleOptions): Screen => {
+const resumeNote = (gp: GrandPrix): string => {
+  const { name } = DIFFICULTIES.find((d) => d.id === gp.difficulty)!;
+  return `${name}・${gp.player.name}・第 ${gp.raceIndex + 1} 戰 ${trackById(gp.currentTrack).name}・目前第 ${gp.playerRank} 名`;
+};
+
+export const titleScreen = ({ icons, save, resumable, onResume, onMode, onHelp, onSettings }: TitleOptions): Screen => {
   const entry = (label: string, note: string, onClick: () => void, primary = false): HTMLElement =>
     button(h('span', {}, h('strong', {}, label), h('small', {}, note)), onClick, `menu-item${primary ? ' is-primary' : ''}`);
   return {
-    root: h('section', { class: 'screen title-screen' },
-      h('h1', { class: 'logo', attrs: { 'aria-label': 'Stardust Kart 星塵卡丁' } }, h('span', {}, 'STARDUST'), h('span', {}, 'KART'), h('em', {}, '星塵卡丁')),
+    root: h('section', { class: `screen title-screen${resumable ? ' has-progress' : ''}` },
+      h('div', { class: 'title-side' },
+        h('h1', { class: 'logo', attrs: { 'aria-label': 'Stardust Kart 星塵卡丁' } }, h('span', {}, 'STARDUST'), h('span', {}, 'KART'), h('em', {}, '星塵卡丁')),
+        trophyShelf(icons, save, nextGoal(save))),
       h('nav', { class: 'menu-list' },
-        entry('大獎賽', '四條賽道，爭奪總積分', () => onMode('grandPrix'), true),
+        resumable && entry('繼續大獎賽', resumeNote(resumable), onResume, true),
+        entry(resumable ? '新的大獎賽' : '大獎賽', '四條賽道，爭奪總積分', () => onMode('grandPrix'), !resumable),
         entry('單場競速', '選一條賽道，與七名對手較量', () => onMode('single')),
         entry('計時挑戰', '沒有對手，挑戰自己的幽靈車', () => onMode('timeTrial')),
         h('div', { class: 'menu-row' }, button('操作說明', onHelp, 'btn'), button('設定', onSettings, 'btn'))),
@@ -85,6 +101,9 @@ export const characterScreen = ({ icons, selected, isTouch, onPreview, onPick, o
 };
 
 interface TrackOptions {
+  readonly icons: IconSet;
+  /** 開始新的大獎賽會取代未完成的進度。 */
+  readonly hasProgress: boolean;
   readonly mode: ModeId;
   readonly save: SaveState;
   readonly bestTime: (track: TrackDef) => number | undefined;
@@ -105,25 +124,22 @@ const difficultyPicker = (selected: DifficultyId, onChange: (id: DifficultyId) =
   return h('div', { class: 'difficulty' }, h('div', { class: 'segments' }, ...buttons), note);
 };
 
-export const trackScreen = ({ mode, save, bestTime, onDifficulty, onPick, onBack }: TrackOptions): Screen => {
+export const trackScreen = ({ icons, hasProgress, mode, save, bestTime, onDifficulty, onPick, onBack }: TrackOptions): Screen => {
   const grandPrix = mode === 'grandPrix';
   const cards = TRACKS.map((def, i) => {
     const canvas = h('canvas', { class: 'track-map' });
     drawTrackMap(canvas, new Track(def), 300, 11, '#ffffff', 'rgba(10,12,30,0.55)');
     const best = bestTime(def);
     const body = h('span', { class: 'track-body' }, canvas, h('strong', {}, def.name), h('small', {}, def.tagline),
-      h('span', { class: 'track-meta' }, h('span', { attrs: { 'aria-label': `難度 ${def.stars}` } }, '★'.repeat(def.stars) + '☆'.repeat(4 - def.stars)), mode === 'timeTrial' && h('b', {}, best ? formatTime(best) : '尚無紀錄')));
+      h('span', { class: 'track-meta' }, h('span', { attrs: { 'aria-label': `難度 ${def.stars}` } }, '難度 ' + '★'.repeat(def.stars) + '☆'.repeat(4 - def.stars)), mode === 'timeTrial' && h('b', {}, best ? formatTime(best) : '尚無紀錄')));
     const style = `--sky-a:${def.theme.skyTop};--sky-b:${def.theme.skyHorizon};--ground:${def.theme.ground}`;
     if (grandPrix) return h('div', { class: 'track-card', style }, h('span', { class: 'track-order' }, `第 ${i + 1} 戰`), body);
     const card = button(body, () => onPick(def), 'track-card', i === 0 ? { autofocus: '' } : {});
     card.style.cssText = style;
     return card;
   });
-  const trophy = h('p');
-  const showTrophy = (difficulty: DifficultyId): void => {
-    const rank = save.trophies[difficulty];
-    trophy.textContent = rank === undefined ? '' : `此難度最佳成績：第 ${rank} 名`;
-  };
+  const trophy = h('div');
+  const showTrophy = (difficulty: DifficultyId): void => trophy.replaceChildren(cupRecord(icons, save, difficulty));
   showTrophy(save.difficulty);
   const chooseDifficulty = (difficulty: DifficultyId): void => {
     showTrophy(difficulty);
@@ -134,7 +150,7 @@ export const trackScreen = ({ mode, save, bestTime, onDifficulty, onPick, onBack
       screenHead(grandPrix ? '星塵盃' : mode === 'timeTrial' ? '計時挑戰' : '選擇賽道', onBack,
         mode !== 'timeTrial' && difficultyPicker(save.difficulty, chooseDifficulty)),
       h('div', { class: 'track-grid' }, ...cards),
-      grandPrix && h('div', { class: 'gp-start' }, trophy, button('開始大獎賽', () => onPick(TRACKS[0]), 'btn is-primary', { autofocus: '' })),
+      grandPrix && h('div', { class: 'gp-start' }, trophy, hasProgress && h('p', { class: 'gp-warning' }, '第一戰跑完後，會取代未完成的大獎賽'), button('開始大獎賽', () => onPick(TRACKS[0]), 'btn is-primary', { autofocus: '' })),
       MENU_HINTS()),
     onBack,
   };

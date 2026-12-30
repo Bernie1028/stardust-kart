@@ -53,6 +53,13 @@ core     數學、亂數、事件匯流排、固定步長迴圈
 
 `sim/ai/AiDriver` 選目標點、走線與道具；`sim/ai/DriftPlanner` 決定何時甩尾、集到第幾階與方向盤角度。難度參數在 `data/difficulty.ts`：`aiDrift` 是每個彎願意甩尾的機率，`aiSkill` 影響集氣階級與反應，`aiPace` 是極速倍率，`rubberBand` 是追趕強度。調整後用 `SKILL=賽道編號 npx vitest run --disable-console-intercept tests/skill.test.ts` 看三種程度玩家在各難度的名次。
 
+## 大獎賽、獎盃與星星
+
+- 每場一結束，`Game` 就把 `GrandPrix.snapshot()` 寫入存檔的 `grandPrix`；標題畫面以 `GrandPrix.restore` 接續。難度與車手存在這次大獎賽裡，不受選單目前的選擇影響。中途離開的那一戰要重新跑。
+- `SaveData` 只檢查格式；賽程或車手名單改版而無法接續時，`restore` 回傳 null，視同沒有進度。
+- `app/goals` 決定結算結果與下一個目標：獎盃看總名次，星星看總積分（門檻是 `data/difficulty.ts` 的 `GP_STARS`），各自保留最佳成績。
+- 頒獎典禮由 `render/PodiumView` 繪製，成績面板是 `ui/screens/race.ts` 的 `podiumScreen`。
+
 ## 計時紀錄的版本
 
 紀錄與幽靈車附有「手感版本.賽道版本」，與目前不符就不採用，設定與獎盃不受影響。改動路線或場上物件時把該賽道的 `revision` 加 1；改動手感時把 `HANDLING_REVISION` 加 1。`tests/revision.test.ts` 會在內容變了卻忘記更新時失敗。

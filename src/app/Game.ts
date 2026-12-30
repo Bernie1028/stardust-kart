@@ -9,17 +9,19 @@ import { DIFFICULTIES, GP_POINTS } from '../data/difficulty';
 import { TRACKS, trackById } from '../data/tracks';
 import type { CharacterDef, DifficultyId, TrackDef } from '../data/types';
 import { createIcons, type IconSet } from '../render/IconStudio';
+import { PodiumView } from '../render/PodiumView';
 import { ShowroomView } from '../render/ShowroomView';
 import { Stage } from '../render/Stage';
 import { GrandPrix } from '../sim/race/GrandPrix';
 import type { RaceResult } from '../sim/race/RaceWorld';
 import { characterScreen, titleScreen, trackScreen, type ModeId } from '../ui/screens/menus';
 import { helpScreen, settingsScreen } from '../ui/screens/options';
-import { gpStandingsScreen, introScreen, pauseScreen, resultScreen, timeTrialResultScreen } from '../ui/screens/race';
+import { gpStandingsScreen, introScreen, pauseScreen, podiumScreen, resultScreen, timeTrialResultScreen } from '../ui/screens/race';
 import { TouchControls } from '../ui/TouchControls';
 import { UiManager, type Screen } from '../ui/UiManager';
 import { adviceFor, easierDifficulty } from './advice';
 import { AttractSession } from './AttractSession';
+import { cupFor, gpOutcome, type GpOutcome } from './goals';
 import { InputManager } from './InputManager';
 import { detectTouch, InputMode } from './InputMode';
 import { enterImmersive, guardPageGestures, releaseOrientation } from './mobile';
@@ -40,6 +42,7 @@ export interface GameElements {
 }
 
 const CURTAIN_TIME = 260;
+const GP_RULES = { trackIds: TRACKS.map((t) => t.id), field: CHARACTERS, pointTable: GP_POINTS };
 /** 觸控的 pointerdown 不算使用者操作，需等手指離開才能啟用音訊。 */
 const UNLOCK_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
 
@@ -197,7 +200,11 @@ export class Game {
 
   private showTitle(): void {
     const showTitle = (): void => this.showTitle();
+    const { state } = this.save;
+    const resumable = this.savedGrandPrix();
     this.ui.show(titleScreen({
+      icons: this.icons, save: state, resumable,
+      onResume: () => resumable && this.continueGrandPrix(resumable),
       onMode: (mode) => {
         this.raceMode = mode;
         this.run(this.toCharacterSelect());
@@ -253,18 +260,62 @@ export class Game {
 
   private showTrackScreen(showroom: ShowroomView | null): void {
     this.ui.show(trackScreen({
-      mode: this.raceMode, save: this.save.state, bestTime: (track) => bestTimeOn(this.save.state, track),
+      icons: this.icons, hasProgress: this.savedGrandPrix() !== null, mode: this.raceMode, save: this.save.state, bestTime: (track) => bestTimeOn(this.save.state, track),
       onDifficulty: (difficulty) => this.save.update({ difficulty }),
       onPick: (track) => {
         if (this.raceMode !== 'grandPrix') {
           this.run(this.startRace(track));
           return;
         }
-        this.grandPrix = GrandPrix.start(TRACKS.map((t) => t.id), CHARACTERS, this.selectedCharacter(), GP_POINTS);
-        this.run(this.startRace(trackById(this.grandPrix.currentTrack)));
+        this.startGrandPrix(this.selectedCharacter(), this.save.state.difficulty);
       },
       onBack: () => this.showCharacterScreen(showroom),
     }));
+  }
+
+  // ── 大獎賽 ──────────────────────────────────────────────
+
+  /** 存檔中可接續的大獎賽；賽程改版後無法接續則為 null。 */
+  private savedGrandPrix(): GrandPrix | null {
+    const { grandPrix } = this.save.state;
+    return grandPrix && GrandPrix.restore(grandPrix, GP_RULES);
+  }
+
+  private startGrandPrix(playerId: string, difficulty: DifficultyId): void {
+    this.continueGrandPrix(GrandPrix.start({ ...GP_RULES, playerId, difficulty }));
+  }
+
+  /** 進行目前這一戰；難度與車手以這次大獎賽開始時為準。 */
+  private continueGrandPrix(gp: GrandPrix): void {
+    this.raceMode = 'grandPrix';
+    this.grandPrix = gp;
+    this.run(this.startRace(trackById(gp.currentTrack), gp.difficulty));
+  }
+
+  /** 比賽一結束就存檔，此後關閉網頁也不會遺失。 */
+  private finishGpRace(gp: GrandPrix, results: readonly RaceResult[], note: string | null): void {
+    const outcome = gp.isOver ? gpOutcome(this.save.state, gp) : null;
+    this.grandPrix = gp;
+    this.save.update(outcome ? outcome.patch : { grandPrix: gp.snapshot() });
+    const actions = outcome
+      ? [{ label: '前往頒獎典禮', run: () => this.run(this.toPodium(gp, outcome)) }]
+      : [{ label: '下一場', run: () => this.continueGrandPrix(gp) }, { label: '先休息，之後繼續', run: () => this.run(this.toTitle()) }];
+    const showStandings = (): void => this.show(gpStandingsScreen(this.icons, gp, actions));
+    this.show(resultScreen({ icons: this.icons, results, note, actions: [{ label: '查看總積分', run: showStandings }] }));
+  }
+
+  private async toPodium(gp: GrandPrix, outcome: GpOutcome): Promise<void> {
+    const { difficulty, player, standings } = gp;
+    this.ui.show(null);
+    await this.swapScene(() => {
+      const view = new PodiumView(this.stage, { ranking: standings.map((s) => s.character), player: outcome.rank - 1, cup: cupFor(outcome.rank) });
+      return { step: () => undefined, render: (_alpha, dt) => view.update(dt), dispose: () => view.dispose() };
+    });
+    const { challenge } = outcome;
+    const again = { label: '再挑戰一次', run: () => this.startGrandPrix(player.id, difficulty) };
+    const harder = challenge ? [{ label: `挑戰「${challenge.name}」`, run: () => this.startGrandPrix(player.id, challenge.id) }] : [];
+    const { name } = DIFFICULTIES.find((d) => d.id === difficulty)!;
+    this.show(podiumScreen(this.icons, outcome, name, [...harder, again, { label: '主選單', run: () => this.run(this.toTitle()) }]));
   }
 
   // ── 比賽流程 ────────────────────────────────────────────
@@ -293,7 +344,7 @@ export class Game {
 
   private async loadRace(track: TrackDef, difficultyId: DifficultyId): Promise<void> {
     const { state } = this.save;
-    const { grid, playerIndex } = this.buildGrid(characterById(this.selectedCharacter()));
+    const { grid, playerIndex } = this.buildGrid(this.grandPrix?.player ?? characterById(this.selectedCharacter()));
     const timeTrial = this.raceMode === 'timeTrial';
     const difficulty = DIFFICULTIES.find((d) => d.id === (timeTrial ? 'normal' : difficultyId))!;
     this.ui.show(null);
@@ -329,7 +380,10 @@ export class Game {
       this.audio.setPaused(false);
       this.ui.show(null);
     };
+    const { grandPrix } = this;
+    const note = grandPrix && (grandPrix.raceIndex > 0 ? '離開後可從主選單繼續，這一戰會重新開始' : '第一戰跑完後才會保存進度');
     const show = (): void => this.ui.show(pauseScreen({
+      note,
       onResume: resume,
       onRestart: this.grandPrix ? null : () => {
         this.audio.setPaused(false);
@@ -353,9 +407,7 @@ export class Game {
     const rank = results.find((r) => r.isPlayer)?.rank ?? results.length;
     const note = adviceFor(rank, stats);
     if (this.grandPrix) {
-      const next = this.grandPrix.record(results);
-      this.grandPrix = next;
-      this.show(resultScreen({ icons: this.icons, results, note, actions: [{ label: '查看總積分', run: () => this.showGpStandings(next) }] }));
+      this.finishGpRace(this.grandPrix.record(results), results, note);
       return;
     }
     const [again, ...others] = this.replayActions(track, difficulty);
@@ -379,15 +431,6 @@ export class Game {
       { label: '換賽道', run: () => this.run(this.toCharacterSelect()) },
       { label: '主選單', run: () => this.run(this.toTitle()) },
     ];
-  }
-
-  private showGpStandings(gp: GrandPrix): void {
-    if (gp.isOver) {
-      const { trophies, difficulty } = this.save.state;
-      const best = Math.min(trophies[difficulty] ?? Infinity, gp.playerRank);
-      this.save.update({ trophies: { ...trophies, [difficulty]: best } });
-    }
-    this.show(gpStandingsScreen(this.icons, gp, () => this.run(gp.isOver ? this.toTitle() : this.startRace(trackById(gp.currentTrack)))));
   }
 
   private show(screen: Screen): void {

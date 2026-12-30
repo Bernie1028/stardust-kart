@@ -8,7 +8,7 @@ const finish = (order: readonly number[]): RaceResult[] =>
   order.map((c, i) => ({ kart: c, rank: i + 1, character: CHARACTERS[c], isPlayer: c === 1, time: 100 + i, bestLap: 30 }));
 
 test('依名次累計積分並排序，且不修改先前狀態', () => {
-  const start = GrandPrix.start(['a', 'b'], CHARACTERS, 'kiro', GP_POINTS);
+  const start = GrandPrix.start({ trackIds: ['a', 'b'], field: CHARACTERS, playerId: 'kiro', difficulty: 'normal', pointTable: GP_POINTS });
   const first = start.record(finish([1, 0, 2, 3, 4, 5, 6, 7]));
   const second = first.record(finish([0, 1, 2, 3, 4, 5, 6, 7]));
 

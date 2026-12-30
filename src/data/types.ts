@@ -168,6 +168,7 @@ export interface ItemDef {
 }
 
 export type DifficultyId = 'easy' | 'normal' | 'hard';
+export type CupId = 'gold' | 'silver' | 'bronze';
 
 export interface DifficultyDef {
   readonly id: DifficultyId;

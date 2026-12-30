@@ -129,6 +129,13 @@ html.is-touch .back-btn { flex: none; }
 html.is-touch :is(.menu-item small, .track-body small, .track-meta, .track-order, .difficulty p, .setting-note, .gp-start p) { font-size: max(12px, calc(var(--u) * 1.2)); }
 
 html.is-touch :is(.title-screen, .pause-screen) { justify-content: safe center; }
+html.is-touch .trophy-shelf { position: static; width: max-content; max-width: 100%; padding: 8px 14px; }
+html.is-touch .trophy-shelf p, html.is-touch .trophy { font-size: max(12px, calc(var(--u) * 1.2)); }
+html.is-touch .trophy .cup { width: 44px; height: 44px; }
+html.is-touch .cup-record .cup { width: 44px; height: 44px; }
+html.is-touch :is(.pause-note, .cup-rule, .podium-panel > small) { font-size: max(12px, calc(var(--u) * 1.2)); }
+html.is-touch .podium-panel { gap: 8px; padding: 14px 18px; }
+html.is-touch .podium-panel > p { font-size: max(14px, calc(var(--u) * 1.5)); }
 html.is-touch .menu-item { min-height: 56px; }
 html.is-touch .title-screen :is(.menu-item, .btn):not(.is-primary, :active) { background: rgba(24, 26, 60, 0.78); }
 html.is-touch .menu-row .btn { flex: 1; }
@@ -186,6 +193,8 @@ html.is-touch .result-list small { font-size: 13px; }
   html.is-touch .result-screen { align-items: stretch; background: rgba(10, 11, 34, 0.72); }
   html.is-touch .result-list { width: 100%; grid-auto-flow: column; grid-template-rows: repeat(4, auto); grid-auto-columns: 1fr; gap: 6px 14px; }
   html.is-touch .result-actions { justify-content: flex-end; }
+  html.is-touch .podium-screen { align-items: flex-end; background: none; }
+  html.is-touch .podium-panel { width: 48%; }
   html.is-touch .tt-result { align-self: flex-end; padding: 14px 28px; }
 }
 
@@ -202,7 +211,8 @@ html.is-touch .result-list small { font-size: 13px; }
   .touch .touch-hint-close { width: 48px; height: 48px; border-radius: 50%; background: transparent; font-size: 16px; pointer-events: auto; }
   /* 標誌置於上方，選單靠近拇指 */
   html.is-touch .title-screen { justify-content: flex-end; padding-bottom: calc(var(--safe-b) + 5vh); background: linear-gradient(180deg, rgba(12, 12, 38, 0.4), rgba(12, 12, 38, 0.72)); }
-  html.is-touch .logo { margin: auto 0; }
+  html.is-touch .podium-screen { justify-content: flex-end; }
+  html.is-touch .title-side { margin: auto 0; display: grid; justify-items: start; }
   html.is-touch .menu-list { width: 100%; max-width: 480px; }
   /* 能力值壓成兩排放在車輛上方，中段完整留給 3D 展示 */
   html.is-touch .char-info { left: max(20px, var(--safe-l)); right: max(20px, var(--safe-r)); top: calc(max(14px, var(--safe-t)) + 58px); width: auto; display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 8px 14px; }

@@ -1,0 +1,62 @@
+import { CUPS, DIFFICULTIES, GP_STARS } from '../data/difficulty';
+import type { CupId, DifficultyDef } from '../data/types';
+import type { GrandPrix } from '../sim/race/GrandPrix';
+import type { SaveState } from './SaveData';
+
+/** 前三名的獎盃；沒有成績或名次較後則沒有。 */
+export const cupFor = (rank: number | undefined): CupId | null => (rank === undefined ? null : CUPS[rank - 1] ?? null);
+
+export const starsFor = (points: number): number => GP_STARS.filter((needed) => points >= needed).length;
+
+export interface GpOutcome {
+  readonly rank: number;
+  readonly points: number;
+  readonly stars: number;
+  /** 獎盃或星星刷新了此難度的最佳成績。 */
+  readonly isBest: boolean;
+  /** 給玩家的下一個目標。 */
+  readonly goal: string;
+  /** 奪冠後可挑戰的更高難度。 */
+  readonly challenge: DifficultyDef | null;
+  /** 需要寫入存檔的變更。 */
+  readonly patch: Pick<SaveState, 'trophies' | 'stars' | 'grandPrix'>;
+}
+
+const goalOf = (gp: GrandPrix, points: number, stars: number, challenge: DifficultyDef | null): string => {
+  const rank = gp.playerRank;
+  const behind = (target: number): number => Math.max(1, gp.standings[target - 1].points - points);
+  if (rank > CUPS.length) return `總名次進前三名就有獎盃，還差 ${behind(CUPS.length)} 分。`;
+  if (rank > 1) return `離冠軍還差 ${behind(1)} 分，再挑戰一次！`;
+  if (stars < GP_STARS.length) return `再多 ${GP_STARS[stars] - points} 分就能拿到 ${stars + 1} 顆星。`;
+  return challenge ? `三星冠軍！下一站：「${challenge.name}」難度。` : '最高難度三星冠軍，你就是星塵傳奇！';
+};
+
+/** 結算整個大獎賽：獎盃看總名次、星星看總積分，各自保留最佳成績。 */
+export const gpOutcome = (save: SaveState, gp: GrandPrix): GpOutcome => {
+  const { difficulty, playerRank: rank } = gp;
+  const { points } = gp.standings[rank - 1];
+  const stars = starsFor(points);
+  const bestRank = save.trophies[difficulty] ?? Infinity;
+  const bestStars = save.stars[difficulty] ?? 0;
+  const challenge = rank === 1 ? DIFFICULTIES[DIFFICULTIES.findIndex((d) => d.id === difficulty) + 1] ?? null : null;
+  return {
+    rank, points, stars, challenge,
+    isBest: (cupFor(rank) !== null && rank < bestRank) || stars > bestStars,
+    goal: goalOf(gp, points, stars, challenge),
+    patch: {
+      trophies: { ...save.trophies, [difficulty]: Math.min(bestRank, rank) },
+      stars: { ...save.stars, [difficulty]: Math.max(bestStars, stars) },
+      grandPrix: null,
+    },
+  };
+};
+
+/** 標題畫面顯示的目標：從目前難度開始，先金盃再滿星。 */
+export const nextGoal = ({ difficulty, trophies, stars }: Pick<SaveState, 'difficulty' | 'trophies' | 'stars'>): string => {
+  const current = DIFFICULTIES.findIndex((d) => d.id === difficulty);
+  for (const { id, name } of [...DIFFICULTIES.slice(current), ...DIFFICULTIES.slice(0, current)]) {
+    if (trophies[id] !== 1) return `下一個目標：「${name}」金盃`;
+    if ((stars[id] ?? 0) < GP_STARS.length) return `下一個目標：「${name}」三顆星`;
+  }
+  return '三座金盃與所有星星全部達成！';
+};

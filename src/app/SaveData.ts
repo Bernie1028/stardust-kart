@@ -2,6 +2,7 @@ import { CHARACTERS } from '../data/characters';
 import type { DifficultyId, TrackDef } from '../data/types';
 import type { QualityId } from '../render/quality';
 import { HANDLING_REVISION } from '../sim/kart/tuning';
+import type { GpSnapshot } from '../sim/race/GrandPrix';
 import { LESSONS, NO_PROGRESS, type LessonProgress } from './Coach';
 import type { SteerSensitivity } from './TouchInput';
 
@@ -37,6 +38,10 @@ export interface SaveState {
   readonly bestTimes: Readonly<Record<string, TimeRecord>>;
   /** 大獎賽最佳名次，以難度為鍵。 */
   readonly trophies: Readonly<Record<string, number>>;
+  /** 大獎賽最佳星數，以難度為鍵。 */
+  readonly stars: Readonly<Record<string, number>>;
+  /** 尚未比完的大獎賽。 */
+  readonly grandPrix: GpSnapshot | null;
   /** 新手教學進度。 */
   readonly lessons: LessonProgress;
 }
@@ -61,7 +66,7 @@ export const bestTimeOn = (save: SaveState, track: TrackDef): number | undefined
 
 const DEFAULT: SaveState = {
   settings: { music: 0.7, sfx: 0.8, quality: 'high', autoAccelerate: false, steerSensitivity: 'medium', swapHands: false },
-  character: 'kiro', difficulty: 'normal', bestTimes: {}, trophies: {}, lessons: NO_PROGRESS,
+  character: 'kiro', difficulty: 'normal', bestTimes: {}, trophies: {}, stars: {}, grandPrix: null, lessons: NO_PROGRESS,
 };
 
 /** 手機的繪圖效能較低，第一次遊玩時預設中等畫質。 */
@@ -89,6 +94,20 @@ const parseRecords = (v: unknown): Record<string, TimeRecord> => {
   return Object.fromEntries(Object.entries(v).map(([id, raw]) => [id, parseRecord(raw)] as const).filter((e): e is [string, TimeRecord] => e[1] !== null));
 };
 
+const DIFFICULTY_IDS: readonly DifficultyId[] = ['easy', 'normal', 'hard'];
+const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+const isStanding = (v: unknown): v is GpSnapshot['standings'][number] =>
+  isRecord(v) && typeof v.character === 'string' && isCount(v.points) && isCount(v.gained);
+
+/** 只檢查格式；賽程與車手是否仍存在由 GrandPrix.restore 判斷。 */
+const parseGrandPrix = (v: unknown): GpSnapshot | null => {
+  if (!isRecord(v)) return null;
+  const { difficulty, trackIds, raceIndex, playerId, standings } = v;
+  const valid = DIFFICULTY_IDS.includes(difficulty as DifficultyId) && isCount(raceIndex) && typeof playerId === 'string'
+    && Array.isArray(trackIds) && trackIds.every((id) => typeof id === 'string') && Array.isArray(standings) && standings.every(isStanding);
+  return valid ? { difficulty: difficulty as DifficultyId, trackIds, raceIndex, playerId, standings } : null;
+};
+
 /** 存檔可能來自舊版或被手動修改，逐欄驗證後才使用。 */
 export const parseSave = (raw: string | null, touchDevice = false): SaveState => {
   const fallback = touchDevice ? TOUCH_DEFAULT : DEFAULT;
@@ -112,9 +131,11 @@ export const parseSave = (raw: string | null, touchDevice = false): SaveState =>
       swapHands: settings.swapHands === true,
     },
     character: typeof data.character === 'string' ? data.character : DEFAULT.character,
-    difficulty: oneOf(data.difficulty, ['easy', 'normal', 'hard'], DEFAULT.difficulty),
+    difficulty: oneOf(data.difficulty, DIFFICULTY_IDS, DEFAULT.difficulty),
     bestTimes: parseRecords(data.bestTimes),
     trophies: positiveNumbers(data.trophies),
+    stars: positiveNumbers(data.stars),
+    grandPrix: parseGrandPrix(data.grandPrix),
     lessons: { ...NO_PROGRESS, ...pickLessons(data.lessons) },
   };
 };

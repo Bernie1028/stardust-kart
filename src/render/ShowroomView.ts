@@ -1,10 +1,10 @@
-import { Color, CylinderGeometry, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, Scene, SphereGeometry, BackSide, ShaderMaterial, SpotLight, TorusGeometry, type WebGLRenderTarget } from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Color, CylinderGeometry, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, Scene, SphereGeometry, BackSide, ShaderMaterial, SpotLight, TorusGeometry, type WebGLRenderTarget } from 'three';
 import { damp } from '../core/math';
 import type { CharacterDef } from '../data/types';
 import { disposeTree } from './geometry';
 import { KartModel } from './kart/KartModel';
 import type { Stage } from './Stage';
+import { createStudioEnvironment } from './studio';
 
 const ENTRANCE = 0.45;
 /** 直式畫面需退後，整輛車才能完整入鏡。 */
@@ -24,11 +24,7 @@ export class ShowroomView {
   private entrance = 0;
 
   constructor(private readonly stage: Stage) {
-    const generator = new PMREMGenerator(stage.renderer);
-    const room = new RoomEnvironment();
-    this.environment = generator.fromScene(room, 0.03);
-    room.dispose();
-    generator.dispose();
+    this.environment = createStudioEnvironment(stage.renderer);
     this.scene.environment = this.environment.texture;
     this.scene.environmentIntensity = 0.55;
     this.backdrop = new Mesh(new SphereGeometry(40, 32, 20), new ShaderMaterial({

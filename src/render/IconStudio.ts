@@ -1,16 +1,19 @@
 import { AmbientLight, Box3, Color, DirectionalLight, Group, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D } from 'three';
 import { CHARACTERS } from '../data/characters';
+import { CUPS } from '../data/difficulty';
 import { ITEM_IDS } from '../data/items';
-import type { ItemId } from '../data/types';
+import type { CupId, ItemId } from '../data/types';
 import { disposeTree } from './geometry';
 import { createItemModel } from './items/models';
 import { KartModel } from './kart/KartModel';
+import { createTrophy } from './trophy';
 
 const SIZE = 192;
 
 export interface IconSet {
   readonly items: Readonly<Record<ItemId, string>>;
   readonly portraits: Readonly<Record<string, string>>;
+  readonly cups: Readonly<Record<CupId, string>>;
 }
 
 const frame = (camera: PerspectiveCamera, object: Object3D, direction: Vector3, padding: number): void => {
@@ -52,7 +55,8 @@ export const createIcons = (): IconSet => {
     bust.add(model.head);
     return [character.id, shoot(bust, new Vector3(0.42, 0.12, 1), 0.82)];
   }));
+  const cups = Object.fromEntries(CUPS.map((cup) => [cup, shoot(createTrophy(cup), new Vector3(0.12, 0.16, 1), 0.86)])) as Record<CupId, string>;
   renderer.dispose();
   renderer.forceContextLoss();
-  return { items, portraits };
+  return { items, portraits, cups };
 };

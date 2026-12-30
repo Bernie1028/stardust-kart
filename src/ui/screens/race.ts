@@ -1,8 +1,10 @@
 import type { IconSet } from '../../render/IconStudio';
 import type { TrackDef } from '../../data/types';
+import type { GpOutcome } from '../../app/goals';
 import type { GrandPrix } from '../../sim/race/GrandPrix';
 import type { RaceResult } from '../../sim/race/RaceWorld';
 import { button, formatTime, h, icon } from '../dom';
+import { cupImage, starRow } from '../trophies';
 import type { Screen } from '../UiManager';
 
 /** 結算畫面出現時玩家可能仍在按鍵。 */
@@ -18,15 +20,17 @@ export const introScreen = (track: TrackDef, label: string, onSkip: () => void):
 });
 
 interface PauseOptions {
+  /** 離開會影響什麼。 */
+  readonly note: string | null;
   readonly onResume: () => void;
   readonly onRestart: (() => void) | null;
   readonly onSettings: () => void;
   readonly onQuit: () => void;
 }
 
-export const pauseScreen = ({ onResume, onRestart, onSettings, onQuit }: PauseOptions): Screen => ({
+export const pauseScreen = ({ note, onResume, onRestart, onSettings, onQuit }: PauseOptions): Screen => ({
   root: h('section', { class: 'screen pause-screen' }, h('div', { class: 'panel pause-panel' }, h('h1', {}, '暫停'),
-    button('繼續比賽', onResume, 'btn is-primary'), onRestart && button('重新開始', onRestart), button('設定', onSettings), button('離開比賽', onQuit))),
+    button('繼續比賽', onResume, 'btn is-primary'), onRestart && button('重新開始', onRestart), button('設定', onSettings), button('離開比賽', onQuit), note && h('p', { class: 'pause-note' }, note))),
   onBack: onResume,
   onAction: (action) => {
     if (action !== 'pause') return false;
@@ -73,15 +77,29 @@ export const timeTrialResultScreen = (result: RaceResult, previousBest: number |
   };
 };
 
-export const gpStandingsScreen = (icons: IconSet, gp: GrandPrix, onNext: () => void): Screen => {
+export const gpStandingsScreen = (icons: IconSet, gp: GrandPrix, actions: ResultOptions['actions']): Screen => {
   const over = gp.isOver;
   const heading = !over ? `總積分（${gp.raceIndex}/${gp.trackIds.length}）` : gp.playerRank === 1 ? '星塵盃冠軍！' : `大獎賽總名次：第 ${gp.playerRank} 名`;
   return {
     confirmDelayMs: RESULT_CONFIRM_DELAY,
-    root: h('section', { class: `screen result-screen${over ? ' is-final' : ''}` },
+    root: h('section', { class: 'screen result-screen' },
       h('header', { class: 'screen-head' }, h('h1', {}, heading)),
       h('ol', { class: 'result-list' }, ...gp.standings.map((s, i) => h('li', { class: s.isPlayer ? 'is-player' : '', style: `--delay:${i * 60}ms;--paint:${s.character.paint}` },
         h('b', {}, String(i + 1)), icon(icons.portraits[s.character.id], 'face'), h('span', {}, s.character.name), h('small', {}, `+${s.gained}`), h('time', {}, `${s.points} 分`)))),
-      actionRow([{ label: over ? '回到主選單' : '下一場', run: onNext }])),
+      actionRow(actions)),
   };
 };
+
+const PODIUM_HEADINGS = ['星塵盃冠軍！', '星塵盃亞軍！', '星塵盃季軍！'];
+
+/** 頒獎典禮的成績面板；頒獎台由 PodiumView 繪製。 */
+export const podiumScreen = (icons: IconSet, outcome: GpOutcome, difficulty: string, actions: ResultOptions['actions']): Screen => ({
+  confirmDelayMs: RESULT_CONFIRM_DELAY,
+  root: h('section', { class: 'screen result-screen podium-screen' }, h('div', { class: 'panel podium-panel' },
+    h('small', {}, `星塵盃・${difficulty}`),
+    h('h1', {}, PODIUM_HEADINGS[outcome.rank - 1] ?? `總名次第 ${outcome.rank} 名`),
+    h('div', { class: 'podium-score' }, cupImage(icons, outcome.rank), h('div', {}, starRow(outcome.stars), h('strong', {}, `${outcome.points} 分`)),
+      outcome.isBest && h('b', { class: 'best-tag' }, '最佳成績')),
+    h('p', {}, outcome.goal),
+    actionRow(actions))),
+});
