@@ -4,8 +4,8 @@ import type { SongId } from '../audio/music/types';
 import { FixedLoop } from '../core/FixedLoop';
 import { Rng } from '../core/Rng';
 import { CHARACTERS, characterById } from '../data/characters';
-import { DIFFICULTIES, GP_POINTS } from '../data/difficulty';
-import { TRACKS, trackById } from '../data/tracks';
+import { DIFFICULTIES } from '../data/difficulty';
+import { trackById } from '../data/tracks';
 import type { CharacterDef, DifficultyId, TrackDef } from '../data/types';
 import { createIcons, type IconSet } from '../render/IconStudio';
 import { PodiumView } from '../render/PodiumView';
@@ -21,6 +21,7 @@ import { UiManager, type Screen } from '../ui/UiManager';
 import { adviceFor, easierDifficulty } from './advice';
 import { AttractSession } from './AttractSession';
 import { cupFor, gpOutcome, type GpOutcome } from './goals';
+import { GP_RULES } from './gpRules';
 import { Haptics, SAMPLE_RUMBLE } from './Haptics';
 import { InputManager } from './InputManager';
 import { detectTouch, InputMode } from './InputMode';
@@ -42,7 +43,6 @@ export interface GameElements {
 }
 
 const CURTAIN_TIME = 260;
-const GP_RULES = { trackIds: TRACKS.map((t) => t.id), field: CHARACTERS, pointTable: GP_POINTS };
 /** 觸控的 pointerdown 不算使用者操作，需等手指離開才能啟用音訊。 */
 const UNLOCK_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
 

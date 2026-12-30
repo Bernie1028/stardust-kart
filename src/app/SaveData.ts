@@ -1,9 +1,12 @@
 import { CHARACTERS } from '../data/characters';
+import { TRACKS } from '../data/tracks';
 import type { DifficultyId, TrackDef } from '../data/types';
 import type { QualityId } from '../render/quality';
 import { HANDLING_REVISION } from '../sim/kart/tuning';
-import type { GpSnapshot } from '../sim/race/GrandPrix';
+import { GrandPrix, type GpSnapshot } from '../sim/race/GrandPrix';
 import { LESSONS, NO_PROGRESS, type LessonProgress } from './Coach';
+import { GP_RULES } from './gpRules';
+import { keysWithPrefix, readItem, removeItem, writeItem } from './localStore';
 import type { SteerSensitivity } from './TouchInput';
 
 export interface GhostData {
@@ -46,13 +49,20 @@ export interface SaveState {
   readonly grandPrix: GpSnapshot | null;
   /** 新手教學進度。 */
   readonly lessons: LessonProgress;
+  /** 上次開啟遊戲的時間（毫秒），用來判斷資料是否過期；0 為未知。 */
+  readonly lastOpened: number;
 }
 
 /** 每筆影格的欄位數：x、y、z、yaw。 */
 export const GHOST_STRIDE = 4;
 
-const KEY = 'stardust-kart/save-v1';
-const GHOST_KEY = 'stardust-kart/ghost-v1/';
+const PREFIX = 'stardust-kart/';
+const KEY = `${PREFIX}save-v1`;
+const GHOST_KEY = `${PREFIX}ghost-v1/`;
+
+const DAY = 24 * 60 * 60 * 1000;
+/** 超過這麼久沒開啟遊戲，所有本機資料都視為過期並刪除。 */
+export const RETENTION_DAYS = 180;
 
 /** 加入版本之前的紀錄，都是在第一版規則下創下的。 */
 const FIRST_VERSION = '1.1';
@@ -68,7 +78,7 @@ export const bestTimeOn = (save: SaveState, track: TrackDef): number | undefined
 
 const DEFAULT: SaveState = {
   settings: { music: 0.7, sfx: 0.8, quality: 'high', autoAccelerate: false, steerSensitivity: 'medium', swapHands: false, haptics: true },
-  character: 'kiro', difficulty: 'normal', bestTimes: {}, trophies: {}, stars: {}, grandPrix: null, lessons: NO_PROGRESS,
+  character: 'kiro', difficulty: 'normal', bestTimes: {}, trophies: {}, stars: {}, grandPrix: null, lessons: NO_PROGRESS, lastOpened: 0,
 };
 
 export interface DeviceTraits {
@@ -105,6 +115,8 @@ const parseRecords = (v: unknown): Record<string, TimeRecord> => {
 };
 
 const DIFFICULTY_IDS: readonly DifficultyId[] = ['easy', 'normal', 'hard'];
+const perDifficulty = (v: unknown): Record<string, number> =>
+  Object.fromEntries(Object.entries(positiveNumbers(v)).filter(([id]) => DIFFICULTY_IDS.includes(id as DifficultyId)));
 const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
 const isStanding = (v: unknown): v is GpSnapshot['standings'][number] =>
   isRecord(v) && typeof v.character === 'string' && isCount(v.points) && isCount(v.gained);
@@ -115,7 +127,9 @@ const parseGrandPrix = (v: unknown): GpSnapshot | null => {
   const { difficulty, trackIds, raceIndex, playerId, standings } = v;
   const valid = DIFFICULTY_IDS.includes(difficulty as DifficultyId) && isCount(raceIndex) && typeof playerId === 'string'
     && Array.isArray(trackIds) && trackIds.every((id) => typeof id === 'string') && Array.isArray(standings) && standings.every(isStanding);
-  return valid ? { difficulty: difficulty as DifficultyId, trackIds, raceIndex, playerId, standings } : null;
+  if (!valid) return null;
+  const kept = standings.map(({ character, points, gained }) => ({ character, points, gained }));
+  return { difficulty: difficulty as DifficultyId, trackIds, raceIndex, playerId, standings: kept };
 };
 
 /** 存檔可能來自舊版或被手動修改，逐欄驗證後才使用。 */
@@ -141,13 +155,14 @@ export const parseSave = (raw: string | null, device: DeviceTraits = {}): SaveSt
       swapHands: settings.swapHands === true,
       haptics: typeof settings.haptics === 'boolean' ? settings.haptics : fallback.settings.haptics,
     },
-    character: typeof data.character === 'string' ? data.character : DEFAULT.character,
+    character: CHARACTERS.some((c) => c.id === data.character) ? (data.character as string) : DEFAULT.character,
     difficulty: oneOf(data.difficulty, DIFFICULTY_IDS, DEFAULT.difficulty),
     bestTimes: parseRecords(data.bestTimes),
-    trophies: positiveNumbers(data.trophies),
-    stars: positiveNumbers(data.stars),
+    trophies: perDifficulty(data.trophies),
+    stars: perDifficulty(data.stars),
     grandPrix: parseGrandPrix(data.grandPrix),
     lessons: { ...NO_PROGRESS, ...pickLessons(data.lessons) },
+    lastOpened: isCount(data.lastOpened) ? data.lastOpened : 0,
   };
 };
 
@@ -167,12 +182,37 @@ export const parseGhost = (raw: string | null): GhostData | null => {
   }
 };
 
+/** 去掉不再採用的計時紀錄，以及無法接續的大獎賽進度。 */
+const withoutOutdated = (save: SaveState): SaveState => ({
+  ...save,
+  bestTimes: Object.fromEntries(TRACKS.filter((track) => bestTimeOn(save, track) !== undefined).map(({ id }) => [id, save.bestTimes[id]])),
+  grandPrix: save.grandPrix && GrandPrix.restore(save.grandPrix, GP_RULES) ? save.grandPrix : null,
+});
+
+/** 沒有時間的舊存檔從這次開啟才起算，不會因為更新而遺失進度。 */
+const isExpired = ({ lastOpened }: SaveState, now: number): boolean => lastOpened > 0 && now - lastOpened > RETENTION_DAYS * DAY;
+
+const isJson = (raw: string): boolean => {
+  try {
+    return isRecord(JSON.parse(raw));
+  } catch {
+    // 損毀的原因已由 parseSave 記錄
+    return false;
+  }
+};
+
 /** 本機存檔。寫入失敗（無痕模式、空間不足）時遊戲照常進行。 */
 export class SaveStore {
   private current: SaveState;
 
-  constructor(device: DeviceTraits = {}) {
-    this.current = parseSave(readItem(KEY), device);
+  constructor(device: DeviceTraits = {}, now = Date.now()) {
+    const raw = readItem(KEY);
+    const saved = parseSave(raw, device);
+    const usable = raw !== null && isJson(raw) && !isExpired(saved, now);
+    this.current = { ...(usable ? withoutOutdated(saved) : parseSave(null, device)), lastOpened: now };
+    if (usable) writeItem(KEY, JSON.stringify(this.current));
+    else if (raw !== null) removeItem(KEY);
+    this.removeUnusedKeys(usable);
   }
 
   get state(): SaveState {
@@ -190,24 +230,14 @@ export class SaveStore {
     return ghost?.version === recordVersion(track) ? ghost : null;
   }
 
+  /** 失效的資料不留在玩家的設備上：刪除舊版、損毀、過期與不再使用的內容。幽靈車必須有對應的最佳時間。 */
+  private removeUnusedKeys(hasSave: boolean): void {
+    const ghosts = TRACKS.filter((track) => this.current.bestTimes[track.id] && this.loadGhost(track));
+    const inUse = new Set([...(hasSave ? [KEY] : []), ...ghosts.map(({ id }) => GHOST_KEY + id)]);
+    for (const key of keysWithPrefix(PREFIX)) if (!inUse.has(key)) removeItem(key);
+  }
+
   saveGhost(trackId: string, ghost: GhostData): void {
     writeItem(GHOST_KEY + trackId, JSON.stringify(ghost));
-  }
-}
-
-function readItem(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch (error) {
-    console.warn('無法讀取本機儲存空間', error);
-    return null;
-  }
-}
-
-function writeItem(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch (error) {
-    console.warn('無法寫入本機儲存空間', error);
   }
 }

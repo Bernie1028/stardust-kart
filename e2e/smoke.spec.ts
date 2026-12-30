@@ -72,3 +72,18 @@ test('不支援 WebGL 2 時顯示說明與重新載入', async ({ page }) => {
   await expect(page.locator('.fatal')).toContainText('WebGL 2');
   await expect(page.getByRole('button', { name: '重新載入' })).toBeVisible();
 });
+
+test('更版後開啟遊戲，舊版資料會從設備刪除，獎盃與其他網站的資料保留', async ({ page }) => {
+  const errors = watchErrors(page);
+  const track = TRACKS[0].id;
+  await page.addInitScript((id) => {
+    localStorage.setItem('stardust-kart/save-v1', JSON.stringify({ settings: { quality: 'low' }, trophies: { normal: 1 }, bestTimes: { [id]: { time: 80, version: '1.2' } } }));
+    localStorage.setItem(`stardust-kart/ghost-v1/${id}`, JSON.stringify({ character: 'kiro', time: 80, version: '1.2', frames: [0, 0, 0, 0] }));
+    localStorage.setItem('other-site', 'keep');
+  }, track);
+  await openTitle(page);
+  const stored = await page.evaluate(() => ({ ...localStorage }));
+  expect(Object.keys(stored).sort()).toEqual(['other-site', 'stardust-kart/save-v1']);
+  expect(JSON.parse(stored['stardust-kart/save-v1'])).toMatchObject({ bestTimes: {}, trophies: { normal: 1 } });
+  expect(errors).toEqual([]);
+});
