@@ -1,4 +1,7 @@
 import { ITEMS } from '../data/items';
+import { formatLimit } from '../app/medals';
+import { MEDAL_TIMES } from '../data/medals';
+import type { CupId } from '../data/types';
 import type { IconSet } from '../render/IconStudio';
 import { TUNING } from '../sim/kart/tuning';
 import type { RaceWorld } from '../sim/race/RaceWorld';
@@ -6,6 +9,7 @@ import type { PromptText } from './coachText';
 import { formatTime, h, icon } from './dom';
 import { hitText } from './hitText';
 import { slotView } from './itemSlot';
+import { medalBadge } from './medals';
 import { drawTrackMap, type MapProjection } from './minimap';
 
 const MAP_SIZE = 420;
@@ -42,7 +46,7 @@ export class Hud {
   private readonly offs: (() => void)[];
   private hits: { readonly at: number; readonly count: number } = { at: -Infinity, count: 0 };
 
-  constructor(private readonly world: RaceWorld, private readonly icons: IconSet, bestTime: number | undefined) {
+  constructor(private readonly world: RaceWorld, private readonly icons: IconSet, bestTime: number | undefined, demoMedal: CupId | null = null) {
     this.slots = [0, 1].map((i) => {
       const image = icon('', 'hud-item-icon');
       const uses = h('b');
@@ -62,7 +66,8 @@ export class Hud {
       h('div', { class: 'hud-top-left' }, h('div', { class: 'hud-items' }, this.slots[0].root, this.slots[1].root), !solo && this.ladder),
       h('div', { class: 'hud-top-right' },
         h('div', { class: 'hud-lap' }, h('small', {}, '圈'), this.lap), this.time, this.laps,
-        solo && h('div', { class: 'hud-best' }, `最佳 ${bestTime ? formatTime(bestTime) : '尚無紀錄'}`)),
+        solo && h('div', { class: 'hud-best' }, `最佳 ${bestTime ? formatTime(bestTime) : '尚無紀錄'}`),
+        demoMedal && h('div', { class: 'hud-goal' }, medalBadge(demoMedal), `示範車 ${formatLimit(MEDAL_TIMES[world.setup.track.id][demoMedal])}`)),
       h('div', { class: 'hud-map' }, this.mapBase, this.mapDots),
       h('div', { class: 'hud-bottom-left' }, !solo && this.rank, h('div', { class: 'hud-coins' }, h('i', { class: 'coin' }), this.coins)),
       h('div', { class: 'hud-speed' }, this.speed, h('small', {}, 'km/h'), h('div', { class: 'hud-speed-bar' }, this.speedBar)),

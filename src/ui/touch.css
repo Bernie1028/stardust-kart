@@ -90,7 +90,7 @@ html.is-touch .hud-top-right { top: var(--safe-t); left: 50%; right: auto; trans
 html.is-touch .hud-lap { font-size: calc(var(--u) * 2.5); }
 html.is-touch .hud-lap small { font-size: max(14px, 0.5em); }
 html.is-touch .hud-time { margin: 0; }
-html.is-touch .hud-best { margin: 0; font-size: max(12px, calc(var(--u) * 1.2)); }
+html.is-touch :is(.hud-best, .hud-goal) { margin: 0; font-size: max(12px, calc(var(--u) * 1.2)); }
 html.is-touch .hud-laps { display: none; }
 html.is-touch .hud-map { top: var(--safe-t); right: calc(var(--safe-r) + var(--pause) + 10px); bottom: auto; width: var(--map); height: var(--map); }
 html.is-touch .hud-speed { left: 50%; right: auto; bottom: var(--safe-b); transform: translateX(-50%); text-align: center; }
@@ -126,6 +126,9 @@ html.is-touch :is(.btn, .seg, button.track-card):active { transform: scale(0.96)
 html.is-touch .screen-head { justify-content: flex-start; gap: 14px; }
 html.is-touch .screen-head h1 { font-size: max(24px, calc(var(--u) * 3)); }
 html.is-touch .back-btn { flex: none; }
+html.is-touch .medal-row { font-size: max(11px, calc(var(--u) * 1.2)); }
+html.is-touch .medal-row .medal { width: 1.45em; height: 1.45em; }
+html.is-touch .medal-row > span { gap: 0.2em; }
 html.is-touch :is(.menu-item small, .track-body small, .track-meta, .track-order, .difficulty p, .setting-note, .gp-start p) { font-size: max(12px, calc(var(--u) * 1.2)); }
 
 html.is-touch :is(.title-screen, .pause-screen) { justify-content: safe center; }

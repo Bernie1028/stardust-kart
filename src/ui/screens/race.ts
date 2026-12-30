@@ -1,3 +1,5 @@
+import { medalFor, timeTrialGoal } from '../../app/medals';
+import { medalBadge } from '../medals';
 import type { IconSet } from '../../render/IconStudio';
 import type { TrackDef } from '../../data/types';
 import type { GpOutcome } from '../../app/goals';
@@ -63,16 +65,18 @@ export const resultScreen = ({ icons, results, note, actions }: ResultOptions): 
   };
 };
 
-export const timeTrialResultScreen = (result: RaceResult, previousBest: number | undefined, actions: ResultOptions['actions']): Screen => {
+export const timeTrialResultScreen = (trackId: string, result: RaceResult, previousBest: number | undefined, actions: ResultOptions['actions']): Screen => {
   const isRecord = previousBest === undefined || result.time < previousBest;
+  const medal = medalFor(trackId, result.time);
   const delta = previousBest === undefined ? null : result.time - previousBest;
   return {
     confirmDelayMs: RESULT_CONFIRM_DELAY,
     root: h('section', { class: 'screen result-screen' },
       h('header', { class: 'screen-head' }, h('h1', {}, isRecord ? '新紀錄！' : '完成')),
-      h('div', { class: 'panel tt-result' }, h('strong', {}, formatTime(result.time)),
+      h('div', { class: 'panel tt-result' }, h('div', { class: 'tt-time' }, medal && medalBadge(medal), h('strong', {}, formatTime(result.time))),
         delta !== null && h('p', { class: delta < 0 ? 'is-faster' : 'is-slower' }, `${delta < 0 ? '−' : '+'}${Math.abs(delta).toFixed(3)} 秒`),
-        h('p', {}, `最快單圈 ${formatTime(result.bestLap)}`)),
+        h('p', {}, `最快單圈 ${formatTime(result.bestLap)}`),
+        h('p', { class: 'tt-goal' }, timeTrialGoal(trackId, result.time, previousBest))),
       actionRow(actions)),
   };
 };

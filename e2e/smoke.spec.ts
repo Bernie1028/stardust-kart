@@ -87,3 +87,19 @@ test('更版後開啟遊戲，舊版資料會從設備刪除，獎盃與其他�
   expect(JSON.parse(stored['stardust-kart/save-v1'])).toMatchObject({ bestTimes: {}, trophies: { normal: 1 } });
   expect(errors).toEqual([]);
 });
+
+test('計時挑戰顯示獎牌門檻，沒有紀錄時由示範車帶路', async ({ page }) => {
+  const errors = watchErrors(page);
+  await useLowQuality(page);
+  await openTitle(page);
+  await page.getByRole('button', { name: '計時挑戰' }).click();
+  await page.locator('.char-card').first().click();
+  await expect(page.locator('.medal-row')).toHaveCount(TRACKS.length);
+  await page.locator('.track-card').first().click();
+  await expect(page.locator('.intro-screen')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.hud-goal')).toContainText('示範車');
+  await expect(page.locator('.hud-time')).not.toHaveText('0:00.000');
+  await drive(page);
+  expect(errors).toEqual([]);
+});

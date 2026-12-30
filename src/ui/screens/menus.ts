@@ -1,3 +1,5 @@
+import type { GhostChoice } from '../../app/medals';
+import { medalRow } from '../medals';
 import { CHARACTERS } from '../../data/characters';
 import { DIFFICULTIES } from '../../data/difficulty';
 import { TRACKS, trackById } from '../../data/tracks';
@@ -107,31 +109,52 @@ interface TrackOptions {
   readonly mode: ModeId;
   readonly save: SaveState;
   readonly bestTime: (track: TrackDef) => number | undefined;
+  readonly ghost: GhostChoice;
+  readonly onGhost: (choice: GhostChoice) => void;
   readonly onDifficulty: (id: DifficultyId) => void;
   readonly onPick: (track: TrackDef) => void;
   readonly onBack: () => void;
 }
 
-const difficultyPicker = (selected: DifficultyId, onChange: (id: DifficultyId) => void): HTMLElement => {
+interface PickerOption<T extends string> {
+  readonly id: T;
+  readonly name: string;
+  readonly hint: string;
+}
+
+/** 右上角的選項列，下方顯示目前選項的說明。 */
+const headPicker = <T extends string>(options: readonly PickerOption<T>[], selected: T, onChange: (id: T) => void): HTMLElement => {
   const note = h('p');
-  const buttons = DIFFICULTIES.map((d) => button(d.name, () => choose(d.id), 'seg'));
-  const choose = (id: DifficultyId): void => {
-    DIFFICULTIES.forEach((d, i) => buttons[i].classList.toggle('is-on', d.id === id));
-    note.textContent = DIFFICULTIES.find((d) => d.id === id)!.hint;
-    onChange(id);
+  const buttons = options.map((option) => button(option.name, () => choose(option), 'seg'));
+  const mark = ({ id, hint }: PickerOption<T>): void => {
+    options.forEach((option, i) => {
+      buttons[i].classList.toggle('is-on', option.id === id);
+      buttons[i].setAttribute('aria-pressed', String(option.id === id));
+    });
+    note.textContent = hint;
   };
-  choose(selected);
+  const choose = (option: PickerOption<T>): void => {
+    mark(option);
+    onChange(option.id);
+  };
+  mark(options.find((option) => option.id === selected)!);
   return h('div', { class: 'difficulty' }, h('div', { class: 'segments' }, ...buttons), note);
 };
 
-export const trackScreen = ({ icons, hasProgress, mode, save, bestTime, onDifficulty, onPick, onBack }: TrackOptions): Screen => {
+const GHOST_OPTIONS: readonly PickerOption<GhostChoice>[] = [
+  { id: 'own', name: '追自己的紀錄', hint: '還沒有紀錄的賽道，會改追示範車' },
+  { id: 'demo', name: '追示範車', hint: '剛好在下一面獎牌的時間抵達，跟上它就能拿牌' },
+];
+
+export const trackScreen = ({ icons, hasProgress, mode, save, bestTime, ghost, onGhost, onDifficulty, onPick, onBack }: TrackOptions): Screen => {
   const grandPrix = mode === 'grandPrix';
   const cards = TRACKS.map((def, i) => {
     const canvas = h('canvas', { class: 'track-map' });
     drawTrackMap(canvas, new Track(def), 300, 11, '#ffffff', 'rgba(10,12,30,0.55)');
     const best = bestTime(def);
     const body = h('span', { class: 'track-body' }, canvas, h('strong', {}, def.name), h('small', {}, def.tagline),
-      h('span', { class: 'track-meta' }, h('span', { attrs: { 'aria-label': `難度 ${def.stars}` } }, '難度 ' + '★'.repeat(def.stars) + '☆'.repeat(4 - def.stars)), mode === 'timeTrial' && h('b', {}, best ? formatTime(best) : '尚無紀錄')));
+      h('span', { class: 'track-meta' }, h('span', { attrs: { 'aria-label': `難度 ${def.stars}` } }, '難度 ' + '★'.repeat(def.stars) + '☆'.repeat(4 - def.stars)), mode === 'timeTrial' && h('b', {}, best ? formatTime(best) : '尚無紀錄')),
+      mode === 'timeTrial' && medalRow(def.id, best));
     const style = `--sky-a:${def.theme.skyTop};--sky-b:${def.theme.skyHorizon};--ground:${def.theme.ground}`;
     if (grandPrix) return h('div', { class: 'track-card', style }, h('span', { class: 'track-order' }, `第 ${i + 1} 戰`), body);
     const card = button(body, () => onPick(def), 'track-card', i === 0 ? { autofocus: '' } : {});
@@ -148,7 +171,7 @@ export const trackScreen = ({ icons, hasProgress, mode, save, bestTime, onDiffic
   return {
     root: h('section', { class: 'screen track-screen' },
       screenHead(grandPrix ? '星塵盃' : mode === 'timeTrial' ? '計時挑戰' : '選擇賽道', onBack,
-        mode !== 'timeTrial' && difficultyPicker(save.difficulty, chooseDifficulty)),
+        mode === 'timeTrial' ? headPicker(GHOST_OPTIONS, ghost, onGhost) : headPicker(DIFFICULTIES, save.difficulty, chooseDifficulty)),
       h('div', { class: 'track-grid' }, ...cards),
       grandPrix && h('div', { class: 'gp-start' }, trophy, hasProgress && h('p', { class: 'gp-warning' }, '第一戰跑完後，會取代未完成的大獎賽'), button('開始大獎賽', () => onPick(TRACKS[0]), 'btn is-primary', { autofocus: '' })),
       MENU_HINTS()),

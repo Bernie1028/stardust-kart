@@ -21,11 +21,13 @@ import { UiManager, type Screen } from '../ui/UiManager';
 import { adviceFor, easierDifficulty } from './advice';
 import { AttractSession } from './AttractSession';
 import { cupFor, gpOutcome, type GpOutcome } from './goals';
+import { ghostTarget } from './ghostTarget';
 import { GP_RULES } from './gpRules';
 import { Haptics, SAMPLE_RUMBLE } from './Haptics';
 import { InputManager } from './InputManager';
 import { detectTouch, InputMode } from './InputMode';
 import { enterImmersive, guardPageGestures, releaseOrientation } from './mobile';
+import type { GhostChoice } from './medals';
 import { RaceSession, type RaceOutcome } from './RaceSession';
 import { bestTimeOn, recordVersion, SaveStore, type GhostData, type Settings } from './SaveData';
 
@@ -62,6 +64,7 @@ export class Game {
   private race: RaceSession | null = null;
   private raceMode: ModeId = 'grandPrix';
   private grandPrix: GrandPrix | null = null;
+  private ghostChoice: GhostChoice = 'own';
   private attractIndex = 0;
   private transition: Promise<void> | null = null;
   private failed = false;
@@ -265,6 +268,7 @@ export class Game {
     this.ui.show(trackScreen({
       icons: this.icons, hasProgress: this.savedGrandPrix() !== null, mode: this.raceMode, save: this.save.state, bestTime: (track) => bestTimeOn(this.save.state, track),
       onDifficulty: (difficulty) => this.save.update({ difficulty }),
+      ghost: this.ghostChoice, onGhost: (choice) => { this.ghostChoice = choice; },
       onPick: (track) => {
         if (this.raceMode !== 'grandPrix') {
           this.run(this.startRace(track));
@@ -358,7 +362,7 @@ export class Game {
         { stage: this.stage, audio: this.audio, input: this.input, haptics: this.haptics, icons: this.icons, hudHost: this.elements.hud },
         {
           setup: { track, difficulty, grid, playerIndex, mode: timeTrial ? 'timeTrial' : 'race', seed: Math.floor(Math.random() * 1e9) },
-          bestTime: bestTimeOn(state, track), ghost: timeTrial ? this.save.loadGhost(track) : null,
+          bestTime: bestTimeOn(state, track), ghost: timeTrial ? ghostTarget(track, { choice: this.ghostChoice, own: this.save.loadGhost(track), bestTime: bestTimeOn(state, track) }) : null,
           onIntroEnd: () => this.ui.show(null),
           lessons: state.lessons, onLesson: (lessons) => this.save.update({ lessons }),
           onDone: (outcome) => this.finishRace(track, difficulty.id, outcome),
@@ -424,7 +428,7 @@ export class Game {
   private finishTimeTrial(track: TrackDef, result: RaceResult, ghost: GhostData | null): void {
     const { bestTimes } = this.save.state;
     const previous = bestTimeOn(this.save.state, track);
-    this.show(timeTrialResultScreen(result, previous, this.replayActions(track, 'normal')));
+    this.show(timeTrialResultScreen(track.id, result, previous, this.replayActions(track, 'normal')));
     if (previous !== undefined && previous <= result.time) return;
     this.audio.fanfare('newRecord');
     this.save.update({ bestTimes: { ...bestTimes, [track.id]: { time: result.time, version: recordVersion(track) } } });

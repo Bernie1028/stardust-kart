@@ -7,7 +7,9 @@ import { RaceWorld, type RaceResult, type RaceSetup } from '../sim/race/RaceWorl
 import { Hud } from '../ui/Hud';
 import { promptText } from '../ui/coachText';
 import { Coach, type LessonProgress, type RaceStats } from './Coach';
-import { GhostPlayer, GhostRecorder } from './Ghost';
+import type { GhostTarget } from './ghostTarget';
+import { GhostPlayer } from './Ghost';
+import { GhostRecorder } from './GhostRecorder';
 import type { Haptics } from './Haptics';
 import { InputAssist } from './InputAssist';
 import type { InputManager } from './InputManager';
@@ -36,7 +38,7 @@ export interface RaceOutcome {
 export interface SessionOptions {
   readonly setup: RaceSetup;
   readonly bestTime?: number;
-  readonly ghost: GhostData | null;
+  readonly ghost: GhostTarget | null;
   readonly lessons: LessonProgress;
   readonly onLesson: (progress: LessonProgress) => void;
   readonly onIntroEnd: () => void;
@@ -63,7 +65,7 @@ export class RaceSession {
     this.world = new RaceWorld(options.setup);
     this.view = new RaceView(deps.stage, this.world);
     this.view.cameraRig.setMode('intro');
-    this.hud = new Hud(this.world, deps.icons, options.bestTime);
+    this.hud = new Hud(this.world, deps.icons, options.bestTime, options.ghost?.medal ?? null);
     this.hud.root.classList.add('is-hidden');
     deps.hudHost.append(this.hud.root);
     this.sound = deps.audio.createRaceSound(this.world, this.world.player!);
@@ -72,7 +74,7 @@ export class RaceSession {
     this.coach = new Coach(this.world, this.world.player!, options.lessons, options.onLesson);
     const timeTrial = options.setup.mode === 'timeTrial';
     this.recorder = timeTrial ? new GhostRecorder(recordVersion(options.setup.track)) : null;
-    this.ghost = timeTrial && options.ghost ? new GhostPlayer(this.view.scene, options.ghost) : null;
+    this.ghost = timeTrial && options.ghost ? new GhostPlayer(this.view.scene, options.ghost.data, options.ghost.pace) : null;
   }
 
   skipIntro(): void {

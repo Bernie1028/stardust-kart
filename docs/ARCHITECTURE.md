@@ -60,6 +60,10 @@ core     數學、亂數、事件匯流排、固定步長迴圈
 - `app/goals` 決定結算結果與下一個目標：獎盃看總名次，星星看總積分（門檻是 `data/difficulty.ts` 的 `GP_STARS`），各自保留最佳成績。
 - 頒獎典禮由 `render/PodiumView` 繪製，成績面板是 `ui/screens/race.ts` 的 `podiumScreen`。
 
+## 計時挑戰的獎牌與示範車
+
+門檻在 `data/medals.ts`，獎牌由最佳時間換算，不另外存檔。示範幽靈車由 `app/demoGhost` 在載入時以熟練的電腦車手跑出走線，再調整播放速度，剛好在目標獎牌的時間抵達，因此不必隨手感或賽道改版重錄。`tests/medals.test.ts` 以不同程度的車手檢查門檻，失敗時重訂數值。
+
 ## 計時紀錄的版本
 
 紀錄與幽靈車附有「手感版本.賽道版本」，與目前不符就不採用，並在下次開啟遊戲時由 `SaveStore` 從玩家的設備刪除；設定與獎盃不受影響。超過 `RETENTION_DAYS`（180 天）沒開啟遊戲，下次開啟時所有本機資料都會刪除；localStorage 沒有內建期限，玩家不再開啟就無法清除。清理只處理 `stardust-kart/` 開頭的鍵，因為同網域可能有其他網站的資料。改動路線或場上物件時把該賽道的 `revision` 加 1；改動手感時把 `HANDLING_REVISION` 加 1。`tests/revision.test.ts` 會在內容變了卻忘記更新時失敗。
