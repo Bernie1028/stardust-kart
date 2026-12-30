@@ -16,12 +16,12 @@ test.runIf(process.env.SKILL)('玩家程度與名次', () => {
       const ranks = [1, 2, 3, 4].map((seed) => {
         const grid = [...CHARACTERS.filter((c) => c.id !== 'kiro'), CHARACTERS[1]];
         const world = makeWorld({ difficulty: difficulty(id), grid, playerIndex: 7, seed }, track);
-        const skill = { ...difficulty(id), aiSkill: level === '熟練' ? 1 : 0.4 };
+        const skill = { ...difficulty(id), aiSkill: level === '熟練' ? 1 : 0.4, aiDrift: level === '新手' ? 0 : 1 };
         const driver = new AiDriver(world.player!, world, skill);
         const input = neutralInput();
         for (let t = 0; t < 400 && !world.player!.finished; t += SIM_DT) {
           driver.think(input, SIM_DT);
-          if (level === '新手') Object.assign(input, { drift: false, useItem: false });
+          if (level === '新手') input.useItem = false;
           world.step(SIM_DT, input);
         }
         return world.player!.rank;

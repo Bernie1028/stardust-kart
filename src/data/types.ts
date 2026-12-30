@@ -174,8 +174,10 @@ export interface DifficultyDef {
   readonly name: string;
   readonly hint: string;
   readonly speedScale: number;
-  /** AI 技術 0 到 1：影響甩尾、走線與用道具的精準度。 */
+  /** AI 技術 0 到 1：影響集氣階級、反應與用道具的精準度。 */
   readonly aiSkill: number;
+  /** 對手遇到每個彎願意甩尾的機率（0～1）。 */
+  readonly aiDrift: number;
   /** AI 極速倍率（相對玩家）。 */
   readonly aiPace: number;
   /** 追趕機制強度。 */

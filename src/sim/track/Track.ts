@@ -1,5 +1,6 @@
 import { clamp, inverseLerp, loopDelta, mod } from '../../core/math';
 import type { ControlPoint, SurfaceKind, TrackDef } from '../../data/types';
+import { joinBranch } from './joinBranch';
 import { Ribbon, type Projection } from './Ribbon';
 
 /** 物件在賽道上的位置追蹤；車輛與投射物各持有一個。 */
@@ -49,6 +50,7 @@ export const PAD_HALF_WIDTH = 2.6;
 export const PAD_HALF_LENGTH = 3.2;
 const LOCAL_WINDOW = 14;
 const BRANCH_MARGIN = 24;
+const BRANCH_LEAD = 30;
 const LAYER_TOLERANCE = 5;
 /** 切換路面需要的優勢，避免在接合處來回跳動。 */
 const SWITCH_HYSTERESIS = 0.12;
@@ -77,15 +79,18 @@ export class Track {
     this.branches = def.branches.map((branch, i) => {
       const fromS = this.main.distanceAt(branch.from);
       const toS = this.main.distanceAt(branch.to);
-      const ends = [fromS, toS].map((s) => {
+      const onMain = (s: number): ControlPoint => {
         const p = { x: 0, y: 0, z: 0 };
         this.main.pointAt(s, 0, p);
         return p;
-      });
-      const points = [ends[0], ...branch.points.map(scaled), ends[1]];
+      };
+      const points = [onMain(fromS), ...branch.points.map(scaled), onMain(toS)];
+      // 兩端順著主線的方向銜接，車輛才能自然駛入與匯出
+      const ends = { before: onMain(fromS - BRANCH_LEAD), after: onMain(toS + BRANCH_LEAD) };
       const ribbon = new Ribbon(points, {
-        id: i + 1, closed: false, hw: branch.hw, shoulder: Math.min(2, def.shoulder), bank: 0, surface: branch.surface,
+        id: i + 1, closed: false, hw: branch.hw, shoulder: Math.min(2, def.shoulder), bank: 0, surface: branch.surface, ends,
       });
+      joinBranch(ribbon, this.main);
       return { ribbon, fromS, toS, span: mod(toS - fromS, this.length), aiChance: branch.aiChance };
     });
     this.ribbons = [this.main, ...this.branches.map((b) => b.ribbon)];

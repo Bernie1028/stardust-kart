@@ -9,10 +9,10 @@ import { HANDLING_REVISION, TUNING } from '../src/sim/kart/tuning';
  * 失敗時：若改動會影響計時成績，先把對應的 revision 加 1，再把這裡更新為訊息中的新指紋。
  */
 const KNOWN: Readonly<Record<string, readonly [revision: number, fingerprint: string]>> = {
-  'coral-bay': [1, '96101f309b'],
-  'ember-canyon': [1, '4addd0c4b1'],
-  'aurora-peak': [1, '6ac9c48b8f'],
-  'neon-skyway': [1, '9db024504a'],
+  'coral-bay': [2, 'd2f053d8ec'],
+  'ember-canyon': [2, '2ed39419a8'],
+  'aurora-peak': [2, 'c00438136a'],
+  'neon-skyway': [2, '12f84195df'],
   handling: [1, 'eef5a89930'],
 };
 

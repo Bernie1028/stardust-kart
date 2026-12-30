@@ -12,12 +12,11 @@ const MIN_REWARD = 0.04;
 const finishTime = (track: TrackDef, allowDrift: boolean): number => {
   const world = makeWorld({ grid: [CHARACTERS[1]], playerIndex: 0, seed: 2 }, track);
   const player = world.player!;
-  const driver = new AiDriver(player, world, { ...difficulty('normal'), aiSkill: 0.62 });
+  const driver = new AiDriver(player, world, { ...difficulty('normal'), aiSkill: 0.62, aiDrift: allowDrift ? 1 : 0 });
   const input = neutralInput();
   for (let t = 0; t < 300 && !player.finished; t += SIM_DT) {
     driver.think(input, SIM_DT);
     input.useItem = false;
-    if (!allowDrift) input.drift = false;
     world.step(SIM_DT, input);
   }
   return player.finishTime;

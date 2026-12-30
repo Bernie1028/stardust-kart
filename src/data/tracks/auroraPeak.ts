@@ -3,7 +3,7 @@ import type { TrackDef } from '../types';
 /** 技術賽道：髮夾彎連續下坡加冰面，獎勵提早甩尾的玩家。 */
 export const AURORA_PEAK: TrackDef = {
   id: 'aurora-peak', name: '極光雪峰', tagline: '極光之下的結冰髮夾彎', stars: 3,
-  revision: 1, laps: 3, scale: 1.16, hw: 8.5, shoulder: 4.5, bank: 5,
+  revision: 2, laps: 3, scale: 1.16, hw: 8.5, shoulder: 4.5, bank: 5,
   points: [
     { x: 0, z: 0, y: 6 }, { x: 0, z: 75, y: 6 }, { x: -20, z: 140, y: 9 }, { x: -75, z: 168, y: 14 },
     { x: -128, z: 132, y: 19 }, { x: -112, z: 74, y: 23 }, { x: -150, z: 28, y: 27 }, { x: -210, z: 46, y: 31, hw: 10 },
@@ -12,20 +12,20 @@ export const AURORA_PEAK: TrackDef = {
     { x: 12, z: -88, y: 6 },
   ],
   branches: [
-    { from: 11.9, to: 15.6, hw: 4.2, surface: 'ice', aiChance: 0.2,
-      points: [{ x: -46, z: -112, y: 11 }, { x: -32, z: -136, y: 8.5 }, { x: -9, z: -141, y: 6.6 }] },
+    { from: 1.47, to: 5.04, hw: 5, surface: 'ice', aiChance: 0.25,
+      points: [{ x: -31, z: 132, y: 10.2 }, { x: -78, z: 142, y: 13.5 }, { x: -105, z: 120, y: 16.7 }, { x: -110, z: 93, y: 19.9 }] },
   ],
   zones: [{ from: 6.4, to: 8.3, surface: 'ice' }, { from: 14.1, to: 15.4, surface: 'ice' }],
   gaps: [],
   boostPads: [{ at: 0.8, lane: 0.4 }, { at: 3.5, lane: -0.4 }, { at: 9.5, lane: 0 }, { at: 15.8, lane: 0 }],
   ramps: [{ at: 10.2, lane: 0, halfWidth: 5, length: 9, height: 2.1 }],
   itemRows: [
-    { at: 1.6, lanes: [-0.7, -0.25, 0.25, 0.7] }, { at: 5.5, lanes: [-0.7, -0.25, 0.25, 0.7] },
+    { at: 1.3, lanes: [-0.7, -0.25, 0.25, 0.7] }, { at: 5.5, lanes: [-0.7, -0.25, 0.25, 0.7] },
     { at: 9.1, lanes: [-0.7, -0.25, 0.25, 0.7] }, { at: 13.5, lanes: [-0.7, -0.25, 0.25, 0.7] },
   ],
   coinRows: [
     { at: 0.4, lane: -0.4, count: 5 }, { at: 2.6, lane: 0.5, count: 5 }, { at: 7.5, lane: 0.6, count: 5 },
-    { at: 10.34, lane: 0, count: 5 }, { at: 12.6, lane: -0.5, count: 4 }, { at: 1.3, lane: 0, count: 4, branch: 0 },
+    { at: 10.34, lane: 0, count: 5 }, { at: 12.6, lane: -0.5, count: 4 }, { at: 2, lane: 0, count: 4, branch: 0 },
   ],
   hazards: [{ at: 4.5, span: 0.75, period: 5, phase: 0.2 }, { at: 16.3, span: 0.8, period: 5.5, phase: 0.6 }],
   theme: {

@@ -1,21 +1,23 @@
-import { clamp, damp, lerpAngle, loopDelta, wrapAngle } from '../../core/math';
+import { clamp, damp, loopDelta, wrapAngle } from '../../core/math';
 import type { DifficultyDef } from '../../data/types';
 import { ITEM_BEHAVIORS } from '../items/registry';
 import { MAX_SLOTS } from '../items/ItemSystem';
 import type { Kart, KartInput } from '../kart/Kart';
-import { TUNING } from '../kart/tuning';
 import type { RaceWorld } from '../race/RaceWorld';
 import type { Branch } from '../track/Track';
+import { DriftPlanner } from './DriftPlanner';
 
 const LOOKAHEAD_BASE = 7;
 const LOOKAHEAD_PER_SPEED = 0.42;
 const STEER_GAIN = 2.8;
-const DRIFT_CURVATURE = 0.0155;
-const DRIFT_EXIT_CURVATURE = 0.009;
-const DRIFT_HEADING_WEIGHT = 0.6;
 const MAX_TURN_RATE = 1.75;
 const SCAN_RANGE = 34;
 const AVOID_WIDTH = 2.9;
+const BRANCH_APPROACH = 40;
+/** 開始考慮是否走岔路的距離。 */
+const BRANCH_DECIDE = 60;
+/** 過入口這麼遠，兩條路已經分開：在岔路上就走到底，還在主線就放棄，否則會對著隔牆轉向。 */
+const BRANCH_COMMIT = 40;
 const STUCK_SPEED = 3;
 const STUCK_TIME = 1.4;
 const REVERSE_TIME = 0.9;
@@ -32,13 +34,13 @@ export class AiDriver {
   private laneOffset = 0;
   private branch: Branch | null = null;
   private branchDecidedLap = -99;
-  private drifting = false;
-  private driftGoal = 1;
+  private readonly drift: DriftPlanner;
   private stuckTime = 0;
   private reverseTime = 0;
   private itemDelay = 0;
 
   constructor(private readonly kart: Kart, private readonly world: RaceWorld, private readonly difficulty: DifficultyDef) {
+    this.drift = new DriftPlanner(kart, difficulty, world.rng);
     this.personalLane = world.rng.range(-1.6, 1.6);
     this.packOffset = world.rng.range(-55, 22);
   }
@@ -70,18 +72,33 @@ export class AiDriver {
     const { kart, world } = this;
     const { track } = world;
     if (kart.cursor.ribbon !== track.main) {
-      // 已進入岔路：清除目標，否則回到主線後會想掉頭
-      this.branch = null;
+      // 確定駛入後才清除目標，否則回到主線後會想掉頭
+      if (kart.cursor.s > BRANCH_COMMIT) this.branch = null;
       return;
     }
     for (const branch of track.branches) {
       const distance = loopDelta(kart.cursor.mainS, branch.fromS, track.length);
-      if (distance > 0 && distance < 60 && this.branchDecidedLap !== kart.lap) {
+      if (distance > 0 && distance < BRANCH_DECIDE && this.branchDecidedLap !== kart.lap) {
         this.branchDecidedLap = kart.lap;
         this.branch = world.rng.chance(branch.aiChance) ? branch : null;
       }
-      if (this.branch === branch && distance < -20 && distance > -200) this.branch = null;
+      if (this.branch === branch && (distance < -BRANCH_COMMIT || distance > BRANCH_DECIDE)) this.branch = null;
     }
+  }
+
+  /** 岔路口附近不甩尾：要進岔路的會錯過入口，走主線的會被甩進岔路。 */
+  private isAtFork(): boolean {
+    const { cursor } = this.kart;
+    if (this.isStraying()) return true;
+    if (!this.branch) return false;
+    return loopDelta(cursor.mainS, this.branch.fromS, this.world.track.length) < BRANCH_APPROACH;
+  }
+
+  /** 沒打算走岔路，卻在入口重疊處貼著內線而被算在岔路上。 */
+  private isStraying(): boolean {
+    const { ribbon, s } = this.kart.cursor;
+    const { main, branches } = this.world.track;
+    return ribbon !== main && s <= BRANCH_COMMIT && this.branch !== branches[ribbon.id - 1];
   }
 
   /** 橫向偏移：個人習慣走線，加上閃避陷阱、撿道具箱與金幣。 */
@@ -146,7 +163,10 @@ export class AiDriver {
 
     if (ribbon !== track.main) {
       const current = track.branches[ribbon.id - 1];
-      if (s > ribbon.length) {
+      if (this.isStraying()) {
+        s = cursor.mainS + reach;
+        ribbon = track.main;
+      } else if (s > ribbon.length) {
         s = current.toS + (s - ribbon.length);
         ribbon = track.main;
       }
@@ -163,45 +183,25 @@ export class AiDriver {
   }
 
   private drive(input: KartInput, dt: number): void {
-    const { kart } = this;
+    const { kart, world, difficulty } = this;
     const wanted = Math.atan2(this.target.x - kart.x, this.target.z - kart.z);
     // 右轉為正，而右轉時 yaw 遞減
-    // 甩尾時以車頭方向估計放開後的去向，提早收尾
-    const heading = kart.driftDir !== 0 ? lerpAngle(kart.moveYaw, kart.yaw, DRIFT_HEADING_WEIGHT) : kart.moveYaw;
-    const error = -wrapAngle(wanted - heading);
-    if (this.recover(input, error, dt)) return;
+    const error = -wrapAngle(wanted - kart.moveYaw);
+    if (this.recover(input, error, dt)) {
+      this.drift.reset();
+      return;
+    }
 
-    const curve = this.curvatureAhead();
     input.throttle = 1;
     input.brake = 0;
     input.steer = clamp(error * STEER_GAIN, -1, 1);
-    this.updateDrift(input, curve, error);
-
-    const turnDemand = Math.abs(curve) * kart.speed;
-    if (turnDemand > MAX_TURN_RATE && Math.abs(error) > 0.3 && kart.comet <= 0) input.throttle = 0;
-  }
-
-  private updateDrift(input: KartInput, curve: number, error: number): void {
-    const { kart, difficulty, world } = this;
-    if (this.drifting) {
-      const agrees = kart.driftDir === 0 || Math.sign(curve) === kart.driftDir;
-      const almostCharged = kart.driftTier < this.driftGoal && kart.driftCharge > 0.3;
-      const tolerance = almostCharged ? 0.42 : 0.26;
-      const straight = Math.abs(curve) < (almostCharged ? DRIFT_EXIT_CURVATURE * 0.4 : DRIFT_EXIT_CURVATURE);
-      const exiting = straight || !agrees || error * kart.driftDir < -tolerance;
-      const charged = kart.driftTier >= this.driftGoal && Math.abs(curve) < DRIFT_CURVATURE;
-      if (exiting || charged || kart.stunned || kart.comet > 0) this.drifting = false;
-    } else {
-      const sharp = Math.abs(curve) > DRIFT_CURVATURE && error * curve > 0 && Math.abs(input.steer) > 0.3;
-      const capable = kart.grounded && kart.speed > TUNING.driftMinSpeed * 1.4 && kart.comet <= 0;
-      if (sharp && capable && world.rng.chance(0.02 + difficulty.aiSkill * 0.16)) {
-        this.drifting = true;
-        this.driftGoal = 1 + world.rng.int(1 + Math.round(difficulty.aiSkill * 2));
-      }
-    }
-    input.drift = this.drifting;
+    input.drift = false;
+    this.drift.update(input, wanted, dt, !this.isAtFork());
     // 空中按下甩尾鍵可做特技
-    if (!this.drifting && kart.trickReady && !kart.tricked && world.rng.chance(difficulty.aiSkill * 0.12)) input.drift = true;
+    if (!this.drift.isActive && kart.trickReady && !kart.tricked && world.rng.chance(difficulty.aiSkill * 0.12)) input.drift = true;
+
+    const turnDemand = Math.abs(this.curvatureAhead()) * kart.speed;
+    if (turnDemand > MAX_TURN_RATE && Math.abs(error) > 0.3 && kart.comet <= 0) input.throttle = 0;
   }
 
   /** 前方一段路的平均曲率，近處權重較高。 */

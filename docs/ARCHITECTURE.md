@@ -49,6 +49,10 @@ core     數學、亂數、事件匯流排、固定步長迴圈
 
 `app/Coach` 依車輛狀態決定此刻該提示什麼，不碰畫面；`ui/coachText` 依最後使用的裝置轉成文字。甩尾與道具各成功 2 次後不再提示，進度存在存檔的 `lessons`。賽後建議與降低難度的條件在 `app/advice`。
 
+## 對手駕駛
+
+`sim/ai/AiDriver` 選目標點、走線與道具；`sim/ai/DriftPlanner` 決定何時甩尾、集到第幾階與方向盤角度。難度參數在 `data/difficulty.ts`：`aiDrift` 是每個彎願意甩尾的機率，`aiSkill` 影響集氣階級與反應，`aiPace` 是極速倍率，`rubberBand` 是追趕強度。調整後用 `SKILL=賽道編號 npx vitest run --disable-console-intercept tests/skill.test.ts` 看三種程度玩家在各難度的名次。
+
 ## 計時紀錄的版本
 
 紀錄與幽靈車附有「手感版本.賽道版本」，與目前不符就不採用，設定與獎盃不受影響。改動路線或場上物件時把該賽道的 `revision` 加 1；改動手感時把 `HANDLING_REVISION` 加 1。`tests/revision.test.ts` 會在內容變了卻忘記更新時失敗。
@@ -70,7 +74,7 @@ core     數學、亂數、事件匯流排、固定步長迴圈
 
 **角色**：在 `data/characters.ts` 加一筆。新的耳型或車型需在 `render/kart/` 的對應表補上造型。
 
-**賽道**：在 `data/tracks/` 新增檔案並加入 `index.ts`。控制點編號 `at` 可為小數，`lane` 為 -1（左）到 1（右）。執行賽道測試會檢查彎道半徑、岔路接合與 AI 是否能完賽；`MAP=輸出.svg npx vitest run tests/map.test.ts` 可輸出俯視圖。
+**賽道**：在 `data/tracks/` 新增檔案並加入 `index.ts`。控制點編號 `at` 可為小數，`lane` 為 -1（左）到 1（右）。執行賽道測試會檢查彎道半徑、岔路接合與 AI 是否能完賽；`MAP=輸出.svg npx vitest run tests/map.test.ts` 可輸出俯視圖。岔路兩端會自動順著主線方向銜接，並貼合主線的高度與傾斜（`sim/track/joinBranch.ts`）；`ROUTE=1 npx vitest run --disable-console-intercept --reporter=verbose tests/route.test.ts` 會比較岔路與主線每圈的秒差。銜接方式（`spline.ts`、`joinBranch.ts`、`Track.ts`）改變也會改變路線，但指紋測不到，須自行把各賽道的 `revision` 加 1。
 
 **道具**：在 `data/types.ts` 的 `ItemId` 與 `data/items.ts` 加入定義，接著依編譯錯誤補上：`sim/items/behaviors`（效果與 AI 使用時機）、`render/items/models`（圖示）、`audio/RaceAudio`（音效）。
 

@@ -3,7 +3,7 @@ import type { TrackDef } from '../types';
 /** 中階賽道：八字形立體交叉，考驗高速彎甩尾與大跳台特技。 */
 export const EMBER_CANYON: TrackDef = {
   id: 'ember-canyon', name: '餘燼峽谷', tagline: '橫跨峽谷的八字天橋', stars: 2,
-  revision: 1, laps: 3, scale: 1.18, hw: 8.5, shoulder: 5, bank: 6,
+  revision: 2, laps: 3, scale: 1.18, hw: 8.5, shoulder: 5, bank: 6,
   points: [
     { x: 0, z: 0, y: 1 }, { x: 0, z: 80, y: 1 }, { x: -28, z: 150, y: 4 }, { x: -95, z: 182, y: 9 },
     { x: -162, z: 145, y: 14 }, { x: -158, z: 76, y: 17 }, { x: -85, z: 46, y: 17 }, { x: -40, z: 42, y: 17, bridge: true },
@@ -12,8 +12,9 @@ export const EMBER_CANYON: TrackDef = {
     { x: 44, z: -128, y: 2 }, { x: 4, z: -92, y: 1 },
   ],
   branches: [
-    { from: 11.4, to: 14.9, hw: 4.4, surface: 'dirt', aiChance: 0.25,
-      points: [{ x: 150, z: 6, y: 11 }, { x: 140, z: -38, y: 8 }, { x: 117, z: -72, y: 5 }] },
+    { from: 11.42, to: 15.08, hw: 5.2, surface: 'dirt', aiChance: 0.25,
+      points: [{ x: 179, z: 36, y: 10.6 }, { x: 185, z: 9, y: 9.1 }, { x: 176, z: -20, y: 7.5 },
+        { x: 158, z: -63, y: 6 }, { x: 108, z: -84, y: 4.5 }] },
   ],
   zones: [], gaps: [],
   boostPads: [{ at: 0.9, lane: -0.4 }, { at: 6.6, lane: 0 }, { at: 12.9, lane: 0.5 }, { at: 16.6, lane: -0.4 }],
@@ -24,7 +25,7 @@ export const EMBER_CANYON: TrackDef = {
   ],
   coinRows: [
     { at: 0.4, lane: 0.5, count: 5 }, { at: 3.5, lane: -0.5, count: 5 }, { at: 7.6, lane: 0, count: 5 },
-    { at: 10.72, lane: 0, count: 5 }, { at: 13.6, lane: 0.4, count: 4 }, { at: 1.2, lane: 0, count: 4, branch: 0 },
+    { at: 10.72, lane: 0, count: 5 }, { at: 13.6, lane: 0.4, count: 4 }, { at: 2.6, lane: 0, count: 4, branch: 0 },
   ],
   hazards: [{ at: 4.4, span: 0.7, period: 5.5, phase: 0 }, { at: 13.3, span: 0.7, period: 6.5, phase: 0.4 }],
   theme: {

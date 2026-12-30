@@ -46,6 +46,23 @@ describe.each(TRACKS.map((def) => [def.name, new Track(def)] as const))('賽道 
     }
   });
 
+  test('岔路與主線重疊處高度一致，換路時不會跳階', () => {
+    const p = { x: 0, y: 0, z: 0 };
+    const onMain = { index: 0, u: 0, s: 0, lateral: 0, distSq: 0 };
+    for (const { ribbon } of track.branches) {
+      for (let s = 0; s <= ribbon.length; s += 2) {
+        for (const lateral of [-ribbon.hw[0], 0, ribbon.hw[0]]) {
+          ribbon.pointAt(s, lateral, p);
+          main.project(p.x, p.z, 0, Infinity, onMain);
+          if (Math.abs(onMain.lateral) > main.hw[onMain.index] + main.shoulder) continue;
+          const height = main.value(main.py, onMain.index, onMain.u) + main.value(main.bank, onMain.index, onMain.u) * onMain.lateral;
+          expect(Math.abs(p.y - height), `岔路 ${s} 公尺、橫向 ${lateral}`).toBeLessThan(0.35);
+        }
+      }
+      for (let i = 1; i < ribbon.count; i++) expect(Math.abs(ribbon.py[i] - ribbon.py[i - 1]) / ribbon.step).toBeLessThan(0.3);
+    }
+  });
+
   test('岔路比主線短或提供加速帶作為補償，且可從頭走到尾', () => {
     track.branches.forEach((branch, i) => {
       const hasPads = track.pads.some((pad) => pad.ribbon === track.branches[i].ribbon);

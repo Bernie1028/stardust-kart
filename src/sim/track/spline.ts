@@ -33,12 +33,18 @@ const mirrored = (edge: ControlPoint, inner: ControlPoint): ControlPoint => ({
   z: edge.z * 2 - inner.z,
 });
 
-export const sampleSpline = (points: readonly ControlPoint[], closed: boolean): SplinePoint[] => {
+/** 開放曲線兩端之外的參考點，決定起點與終點的方向。 */
+export interface SplineEnds {
+  readonly before: ControlPoint;
+  readonly after: ControlPoint;
+}
+
+export const sampleSpline = (points: readonly ControlPoint[], closed: boolean, ends?: SplineEnds): SplinePoint[] => {
   const n = points.length;
   const at = (i: number): ControlPoint => {
     if (closed) return points[(i + n) % n];
-    if (i < 0) return mirrored(points[0], points[1]);
-    if (i >= n) return mirrored(points[n - 1], points[n - 2]);
+    if (i < 0) return ends?.before ?? mirrored(points[0], points[1]);
+    if (i >= n) return ends?.after ?? mirrored(points[n - 1], points[n - 2]);
     return points[i];
   };
   const segments = closed ? n : n - 1;

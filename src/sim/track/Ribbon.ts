@@ -1,7 +1,7 @@
 import { clamp, lerp, mod, smoothstep, wrapAngle } from '../../core/math';
 import type { ControlPoint, EdgeKind, SurfaceKind } from '../../data/types';
 import { computeRacingLine } from './racingLine';
-import { sampleSpline } from './spline';
+import { sampleSpline, type SplineEnds } from './spline';
 
 export interface RibbonOptions {
   readonly id: number;
@@ -10,6 +10,7 @@ export interface RibbonOptions {
   readonly shoulder: number;
   readonly bank: number;
   readonly surface: SurfaceKind;
+  readonly ends?: SplineEnds;
 }
 
 /** 點投影到 Ribbon 的結果。重複使用同一物件以避免配置記憶體。 */
@@ -63,7 +64,7 @@ export class Ribbon {
     this.shoulder = options.shoulder;
     this.surface = options.surface;
 
-    const fine = sampleSpline(points, options.closed);
+    const fine = sampleSpline(points, options.closed, options.ends);
     const cumulative = new Float64Array(fine.length);
     for (let i = 1; i < fine.length; i++) {
       const a = fine[i - 1];
