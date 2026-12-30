@@ -10,7 +10,7 @@ export interface RoadQuery {
   height: number;
 }
 
-interface RoadSample {
+export interface RoadSample {
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -27,9 +27,12 @@ export class RoadField {
   readonly maxX: number;
   readonly minZ: number;
   readonly maxZ: number;
+  /** 全部取樣點，供需要遠距離查詢的地形使用。 */
+  readonly samples: readonly RoadSample[];
   private readonly cells = new Map<number, RoadSample[]>();
 
   constructor(track: Track) {
+    const samples: RoadSample[] = [];
     let [minX, maxX, minZ, maxZ] = [Infinity, -Infinity, Infinity, -Infinity];
     for (const ribbon of track.ribbons) {
       for (let i = 0; i < ribbon.count; i++) {
@@ -37,6 +40,7 @@ export class RoadField {
           x: ribbon.px[i], y: ribbon.py[i], z: ribbon.pz[i], limit: ribbon.hw[i] + ribbon.shoulder,
           bankSlope: ribbon.bank[i], tx: ribbon.tx[i], tz: ribbon.tz[i], bridge: ribbon.bridge[i] === 1,
         };
+        samples.push(sample);
         const key = this.key(Math.floor(sample.x / CELL), Math.floor(sample.z / CELL));
         const cell = this.cells.get(key);
         if (cell) cell.push(sample);
@@ -47,13 +51,14 @@ export class RoadField {
         maxZ = Math.max(maxZ, sample.z);
       }
     }
+    this.samples = samples;
     this.minX = minX;
     this.maxX = maxX;
     this.minZ = minZ;
     this.maxZ = maxZ;
   }
 
-  /** includeBridges 為 false 時忽略高架路段（地形不需貼合它們）。 */
+  /** 只搜尋附近約 57 公尺，更遠時 edge 為 Infinity。includeBridges 為 false 時忽略高架路段（地形不需貼合它們）。 */
   query(x: number, z: number, includeBridges: boolean, out: RoadQuery): RoadQuery {
     out.edge = Infinity;
     out.height = Infinity;

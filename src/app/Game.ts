@@ -7,7 +7,7 @@ import { Rng } from '../core/Rng';
 import { CHARACTERS, characterById } from '../data/characters';
 import { DIFFICULTIES, GP_POINTS } from '../data/difficulty';
 import { TRACKS, trackById } from '../data/tracks';
-import type { CharacterDef, TrackDef } from '../data/types';
+import type { CharacterDef, DifficultyId, TrackDef } from '../data/types';
 import { createIcons, type IconSet } from '../render/IconStudio';
 import { ShowroomView } from '../render/ShowroomView';
 import { Stage } from '../render/Stage';
@@ -18,12 +18,13 @@ import { helpScreen, settingsScreen } from '../ui/screens/options';
 import { gpStandingsScreen, introScreen, pauseScreen, resultScreen, timeTrialResultScreen } from '../ui/screens/race';
 import { TouchControls } from '../ui/TouchControls';
 import { UiManager, type Screen } from '../ui/UiManager';
+import { adviceFor, easierDifficulty } from './advice';
 import { AttractSession } from './AttractSession';
 import { InputManager } from './InputManager';
 import { detectTouch, InputMode } from './InputMode';
 import { enterImmersive, guardPageGestures, releaseOrientation } from './mobile';
-import { RaceSession } from './RaceSession';
-import { SaveStore, type GhostData, type Settings } from './SaveData';
+import { RaceSession, type RaceOutcome } from './RaceSession';
+import { bestTimeOn, recordVersion, SaveStore, type GhostData, type Settings } from './SaveData';
 
 interface Scene {
   step(dt: number): void;
@@ -59,22 +60,25 @@ export class Game {
   private grandPrix: GrandPrix | null = null;
   private attractIndex = 0;
   private transition: Promise<void> | null = null;
+  private failed = false;
 
-  constructor(private readonly elements: GameElements) {
+  /** onFatal 在遊戲無法繼續時呼叫一次，由外層顯示訊息。 */
+  constructor(private readonly elements: GameElements, private readonly onFatal: () => void) {
     const { settings } = this.save.state;
     this.audio = new AudioEngine(settings.music, settings.sfx);
     this.input.autoAccelerate = settings.autoAccelerate;
     this.icons = createIcons();
     this.stage = new Stage(elements.canvas, settings.quality);
     this.ui = new UiManager(elements.ui, this.input, { move: () => this.sfx('uiMove'), confirm: () => this.sfx('uiConfirm'), back: () => this.sfx('uiBack') });
-    this.loop = new FixedLoop({ step: (dt) => this.step(dt), render: (alpha, dt) => this.render(alpha, dt) });
+    this.loop = new FixedLoop({ step: (dt) => this.step(dt), render: (alpha, dt) => this.render(alpha, dt), onError: (error) => this.fail(error) });
     this.controls = new TouchControls(this.input.touch, this.icons, () => this.pause());
     this.controls.configure(settings);
     elements.hud.after(this.controls.root);
     this.bindMode();
-    for (const type of UNLOCK_EVENTS) window.addEventListener(type, () => !this.race?.paused && this.audio.unlock());
+    for (const type of UNLOCK_EVENTS) window.addEventListener(type, () => !this.failed && !this.race?.paused && this.audio.unlock());
     // UiManager 先訂閱；有選單開啟時動作不會傳到這裡
     this.input.onMenu((action) => {
+      if (this.failed) return true;
       const pausing = (action === 'back' || action === 'pause') && this.race?.stage === 'racing' && !this.race.paused;
       if (pausing) this.pause();
       return pausing;
@@ -95,6 +99,7 @@ export class Game {
 
   /** 離開頁面時暫停比賽並靜音；回來後只有非暫停狀態才恢復聲音。 */
   private onVisibilityChange(): void {
+    if (this.failed) return;
     if (document.hidden) {
       if (this.race?.stage === 'racing') this.pause();
       this.audio.setPaused(true);
@@ -105,14 +110,30 @@ export class Game {
 
   start(): void {
     this.loop.start();
-    void this.toTitle();
+    this.run(this.toTitle());
+  }
+
+  /** 無法復原的錯誤：停止一切並告知玩家，不要留下凍結的畫面。 */
+  private fail(error: unknown): void {
+    console.error('遊戲發生無法復原的錯誤', error);
+    if (this.failed) return;
+    this.failed = true;
+    this.loop.stop();
+    this.audio.setPaused(true);
+    this.ui.show(null);
+    this.onFatal();
+  }
+
+  /** 執行不需等待的流程，並確保失敗時玩家看得到訊息。 */
+  private run(task: Promise<void>): void {
+    task.catch((error: unknown) => this.fail(error));
   }
 
   // ── 主迴圈 ──────────────────────────────────────────────
 
   private step(dt: number): void {
     this.scene?.step(dt);
-    if (this.scene instanceof AttractSession && this.scene.isOver && !this.transition) void this.swapScene(() => this.createAttract());
+    if (this.scene instanceof AttractSession && this.scene.isOver && !this.transition) this.run(this.swapScene(() => this.createAttract()));
   }
 
   private render(alpha: number, dt: number): void {
@@ -179,7 +200,7 @@ export class Game {
     this.ui.show(titleScreen({
       onMode: (mode) => {
         this.raceMode = mode;
-        void this.toCharacterSelect();
+        this.run(this.toCharacterSelect());
       },
       onHelp: () => this.ui.show(helpScreen(this.icons, showTitle)),
       onSettings: () => this.showSettings(showTitle),
@@ -220,7 +241,7 @@ export class Game {
         this.save.update({ character: character.id });
         this.showTrackScreen(showroom);
       },
-      onBack: () => void this.toTitle(),
+      onBack: () => this.run(this.toTitle()),
     }));
   }
 
@@ -232,15 +253,15 @@ export class Game {
 
   private showTrackScreen(showroom: ShowroomView | null): void {
     this.ui.show(trackScreen({
-      mode: this.raceMode, save: this.save.state,
+      mode: this.raceMode, save: this.save.state, bestTime: (track) => bestTimeOn(this.save.state, track),
       onDifficulty: (difficulty) => this.save.update({ difficulty }),
       onPick: (track) => {
         if (this.raceMode !== 'grandPrix') {
-          void this.startRace(track);
+          this.run(this.startRace(track));
           return;
         }
         this.grandPrix = GrandPrix.start(TRACKS.map((t) => t.id), CHARACTERS, this.selectedCharacter(), GP_POINTS);
-        void this.startRace(trackById(this.grandPrix.currentTrack));
+        this.run(this.startRace(trackById(this.grandPrix.currentTrack)));
       },
       onBack: () => this.showCharacterScreen(showroom),
     }));
@@ -258,22 +279,23 @@ export class Game {
     return { grid: order, playerIndex: order.findIndex((c) => c.id === player.id) };
   }
 
-  private async startRace(track: TrackDef): Promise<void> {
+  /** difficultyId 可只為這一場改變難度，不影響玩家儲存的選擇。 */
+  private async startRace(track: TrackDef, difficultyId = this.save.state.difficulty): Promise<void> {
     // 由選單點擊同步呼叫，全螢幕需要這個手勢；觸控筆電不強制
     if (this.mode.isTouch && this.mode.isTouchDevice) void enterImmersive();
     try {
-      await this.loadRace(track);
+      await this.loadRace(track, difficultyId);
     } catch (error) {
       console.error('比賽載入失敗，返回標題', error);
       await this.toTitle();
     }
   }
 
-  private async loadRace(track: TrackDef): Promise<void> {
+  private async loadRace(track: TrackDef, difficultyId: DifficultyId): Promise<void> {
     const { state } = this.save;
     const { grid, playerIndex } = this.buildGrid(characterById(this.selectedCharacter()));
     const timeTrial = this.raceMode === 'timeTrial';
-    const difficulty = DIFFICULTIES.find((d) => d.id === (timeTrial ? 'normal' : state.difficulty))!;
+    const difficulty = DIFFICULTIES.find((d) => d.id === (timeTrial ? 'normal' : difficultyId))!;
     this.ui.show(null);
     this.audio.playSong(null);
     await this.swapScene(() => {
@@ -281,9 +303,10 @@ export class Game {
         { stage: this.stage, audio: this.audio, input: this.input, icons: this.icons, hudHost: this.elements.hud },
         {
           setup: { track, difficulty, grid, playerIndex, mode: timeTrial ? 'timeTrial' : 'race', seed: Math.floor(Math.random() * 1e9) },
-          bestTime: state.bestTimes[track.id], ghost: timeTrial ? this.save.loadGhost(track.id) : null,
+          bestTime: bestTimeOn(state, track), ghost: timeTrial ? this.save.loadGhost(track) : null,
           onIntroEnd: () => this.ui.show(null),
-          onDone: (results, ghost) => this.finishRace(track, results, ghost),
+          lessons: state.lessons, onLesson: (lessons) => this.save.update({ lessons }),
+          onDone: (outcome) => this.finishRace(track, difficulty.id, outcome),
         },
       );
       this.race = session;
@@ -310,46 +333,51 @@ export class Game {
       onResume: resume,
       onRestart: this.grandPrix ? null : () => {
         this.audio.setPaused(false);
-        void this.startRace(race.world.setup.track);
+        this.run(this.startRace(race.world.setup.track, race.world.setup.difficulty.id));
       },
       onSettings: () => this.showSettings(show),
       onQuit: () => {
         this.audio.setPaused(false);
-        void this.toTitle();
+        this.run(this.toTitle());
       },
     }));
     show();
   }
 
-  private finishRace(track: TrackDef, results: readonly RaceResult[], ghost: GhostData | null): void {
+  private finishRace(track: TrackDef, difficulty: DifficultyId, { results, ghost, stats }: RaceOutcome): void {
     this.audio.playSong('results');
     if (this.raceMode === 'timeTrial') {
       this.finishTimeTrial(track, results[0], ghost);
       return;
     }
+    const rank = results.find((r) => r.isPlayer)?.rank ?? results.length;
+    const note = adviceFor(rank, stats);
     if (this.grandPrix) {
       const next = this.grandPrix.record(results);
       this.grandPrix = next;
-      this.show(resultScreen({ icons: this.icons, results, actions: [{ label: '查看總積分', run: () => this.showGpStandings(next) }] }));
+      this.show(resultScreen({ icons: this.icons, results, note, actions: [{ label: '查看總積分', run: () => this.showGpStandings(next) }] }));
       return;
     }
-    this.show(resultScreen({ icons: this.icons, results, actions: this.replayActions(track) }));
+    const [again, ...others] = this.replayActions(track, difficulty);
+    const easier = easierDifficulty(rank, difficulty);
+    const retry = easier ? [{ label: `改用「${easier.name}」再試`, run: () => this.run(this.startRace(track, easier.id)) }] : [];
+    this.show(resultScreen({ icons: this.icons, results, note, actions: [again, ...retry, ...others] }));
   }
 
   private finishTimeTrial(track: TrackDef, result: RaceResult, ghost: GhostData | null): void {
     const { bestTimes } = this.save.state;
-    const previous = bestTimes[track.id];
-    this.show(timeTrialResultScreen(result, previous, this.replayActions(track)));
+    const previous = bestTimeOn(this.save.state, track);
+    this.show(timeTrialResultScreen(result, previous, this.replayActions(track, 'normal')));
     if (previous !== undefined && previous <= result.time) return;
-    this.save.update({ bestTimes: { ...bestTimes, [track.id]: result.time } });
+    this.save.update({ bestTimes: { ...bestTimes, [track.id]: { time: result.time, version: recordVersion(track) } } });
     if (ghost) this.save.saveGhost(track.id, ghost);
   }
 
-  private replayActions(track: TrackDef): { label: string; run: () => void }[] {
+  private replayActions(track: TrackDef, difficulty: DifficultyId): { label: string; run: () => void }[] {
     return [
-      { label: '再玩一次', run: () => void this.startRace(track) },
-      { label: '換賽道', run: () => void this.toCharacterSelect() },
-      { label: '主選單', run: () => void this.toTitle() },
+      { label: '再玩一次', run: () => this.run(this.startRace(track, difficulty)) },
+      { label: '換賽道', run: () => this.run(this.toCharacterSelect()) },
+      { label: '主選單', run: () => this.run(this.toTitle()) },
     ];
   }
 
@@ -359,7 +387,7 @@ export class Game {
       const best = Math.min(trophies[difficulty] ?? Infinity, gp.playerRank);
       this.save.update({ trophies: { ...trophies, [difficulty]: best } });
     }
-    this.show(gpStandingsScreen(this.icons, gp, () => void (gp.isOver ? this.toTitle() : this.startRace(trackById(gp.currentTrack)))));
+    this.show(gpStandingsScreen(this.icons, gp, () => this.run(gp.isOver ? this.toTitle() : this.startRace(trackById(gp.currentTrack)))));
   }
 
   private show(screen: Screen): void {

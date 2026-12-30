@@ -111,6 +111,8 @@ export interface TrackDef {
   readonly name: string;
   readonly tagline: string;
   readonly stars: 1 | 2 | 3 | 4;
+  /** 路線或場上物件改變時加 1；舊的計時紀錄與幽靈車會隨之失效。 */
+  readonly revision: number;
   readonly laps: number;
   readonly scale: number;
   readonly hw: number;

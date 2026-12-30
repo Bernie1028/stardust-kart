@@ -53,7 +53,7 @@ test('自動油門在倒數期間不作用', () => {
 });
 
 test('幽靈車的角色不存在或數值無效時忽略', () => {
-  const ghost = { character: 'kiro', time: 90, frames: [0, 0, 0, 0] };
+  const ghost = { character: 'kiro', time: 90, version: '1.1', frames: [0, 0, 0, 0] };
   expect(parseGhost(JSON.stringify(ghost))).toEqual(ghost);
   expect(parseGhost(JSON.stringify({ ...ghost, character: 'removed' }))).toBeNull();
   expect(parseGhost(JSON.stringify({ ...ghost, frames: [1, 2] }))).toBeNull();

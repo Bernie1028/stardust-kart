@@ -3,7 +3,7 @@ import type { TrackDef } from '../types';
 /** 技術賽道：髮夾彎連續下坡加冰面，獎勵提早甩尾的玩家。 */
 export const AURORA_PEAK: TrackDef = {
   id: 'aurora-peak', name: '極光雪峰', tagline: '極光之下的結冰髮夾彎', stars: 3,
-  laps: 3, scale: 1.16, hw: 8.5, shoulder: 4.5, bank: 5,
+  revision: 1, laps: 3, scale: 1.16, hw: 8.5, shoulder: 4.5, bank: 5,
   points: [
     { x: 0, z: 0, y: 6 }, { x: 0, z: 75, y: 6 }, { x: -20, z: 140, y: 9 }, { x: -75, z: 168, y: 14 },
     { x: -128, z: 132, y: 19 }, { x: -112, z: 74, y: 23 }, { x: -150, z: 28, y: 27 }, { x: -210, z: 46, y: 31, hw: 10 },

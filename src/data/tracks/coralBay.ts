@@ -3,7 +3,7 @@ import type { TrackDef } from '../types';
 /** 入門賽道：寬路面、連續大彎，叢林捷徑教玩家「省加速道具抄近路」。 */
 export const CORAL_BAY: TrackDef = {
   id: 'coral-bay', name: '珊瑚海灣', tagline: '海風、椰影與一條叢林捷徑', stars: 1,
-  laps: 3, scale: 1.22, hw: 9, shoulder: 5, bank: 5,
+  revision: 1, laps: 3, scale: 1.22, hw: 9, shoulder: 5, bank: 5,
   points: [
     { x: 0, z: 0, y: 3 }, { x: 0, z: 70, y: 3 }, { x: 10, z: 140, y: 4 }, { x: 50, z: 190, y: 6 },
     { x: 110, z: 200, y: 9 }, { x: 160, z: 170, y: 12, hw: 10 }, { x: 175, z: 115, y: 13 }, { x: 150, z: 65, y: 10 },

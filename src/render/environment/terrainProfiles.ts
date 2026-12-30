@@ -47,7 +47,8 @@ const aurora: TerrainProfile = {
   },
   tint: (x, z, _h, slope) => ({
     alt: fbm(x * 0.02, z * 0.02),
-    cliff: smoothstep(0.7, 1.2, slope),
+    // 中等坡度仍會積雪，只有陡面露出岩石；雜訊讓雪線不規則
+    cliff: smoothstep(1.2, 2.3, slope + (fbm(x * 0.05, z * 0.05) - 0.5) * 1.2) * 0.85,
   }),
 };
 

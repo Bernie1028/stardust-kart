@@ -14,24 +14,30 @@ export const detectTouch = (search: string, coarse: boolean): TouchDetection => 
 /** 目前該顯示觸控介面還是鍵盤 / 手把介面，由最後使用的輸入裝置決定。 */
 export class InputMode {
   readonly isTouchDevice: boolean;
-  private touch: boolean;
+  private current: InputSource;
   private readonly forced: boolean;
   private readonly listeners = new Set<(touch: boolean) => void>();
 
   constructor(detection: TouchDetection = { coarse: false, forced: false }) {
     this.isTouchDevice = detection.coarse;
     this.forced = detection.forced;
-    this.touch = detection.coarse || detection.forced;
+    this.current = detection.coarse || detection.forced ? 'touch' : 'keyboard';
   }
 
   get isTouch(): boolean {
-    return this.touch;
+    return this.current === 'touch';
+  }
+
+  /** 最後使用的輸入裝置。 */
+  get source(): InputSource {
+    return this.current;
   }
 
   report(source: InputSource): void {
     const touch = this.forced || source === 'touch';
-    if (touch === this.touch) return;
-    this.touch = touch;
+    const changed = touch !== this.isTouch;
+    this.current = touch ? 'touch' : source;
+    if (!changed) return;
     this.listeners.forEach((listener) => listener(touch));
   }
 

@@ -38,13 +38,15 @@ export const pauseScreen = ({ onResume, onRestart, onSettings, onQuit }: PauseOp
 interface ResultOptions {
   readonly icons: IconSet;
   readonly results: readonly RaceResult[];
+  /** 給玩家的一句建議。 */
+  readonly note?: string | null;
   readonly actions: readonly { label: string; run: () => void }[];
 }
 
 const actionRow = (actions: ResultOptions['actions']): HTMLElement =>
   h('div', { class: 'result-actions' }, ...actions.map((a, i) => button(a.label, a.run, i === 0 ? 'btn is-primary' : 'btn')));
 
-export const resultScreen = ({ icons, results, actions }: ResultOptions): Screen => {
+export const resultScreen = ({ icons, results, note, actions }: ResultOptions): Screen => {
   const player = results.find((r) => r.isPlayer);
   return {
     confirmDelayMs: RESULT_CONFIRM_DELAY,
@@ -52,6 +54,7 @@ export const resultScreen = ({ icons, results, actions }: ResultOptions): Screen
       h('header', { class: 'screen-head' }, h('h1', {}, player ? `第 ${player.rank} 名` : '比賽結果')),
       h('ol', { class: 'result-list' }, ...results.map((r, i) => h('li', { class: r.isPlayer ? 'is-player' : '', style: `--delay:${i * 60}ms;--paint:${r.character.paint}` },
         h('b', {}, String(r.rank)), icon(icons.portraits[r.character.id], 'face'), h('span', {}, r.character.name), h('time', {}, formatTime(r.time))))),
+      note && h('p', { class: 'result-note' }, note),
       actionRow(actions)),
   };
 };

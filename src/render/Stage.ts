@@ -1,13 +1,9 @@
 import { BloomEffect, EffectComposer, EffectPass, HueSaturationEffect, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from 'postprocessing';
 import { HalfFloatType, PCFShadowMap, PerspectiveCamera, SRGBColorSpace, WebGLRenderer, type Scene } from 'three';
+import { AdaptiveResolution } from './AdaptiveResolution';
 import { SpeedEffect } from './fx/SpeedEffect';
 import { installShaderPatches } from './shading';
 import { QUALITY, type QualityId, type QualityPreset } from './quality';
-
-const MIN_RESOLUTION = 0.6;
-const SLOW_FRAME = 1 / 48;
-const FAST_FRAME = 1 / 57;
-const ADJUST_INTERVAL = 1.5;
 
 installShaderPatches();
 
@@ -31,9 +27,7 @@ export class Stage {
   private composer: EffectComposer | null = null;
   private scene: Scene | null = null;
   private bloomStrength = 0.6;
-  private resolutionScale = 1;
-  private frameAverage = 1 / 60;
-  private sinceAdjust = 0;
+  private readonly resolution = new AdaptiveResolution();
   private qualityId: QualityId;
 
   constructor(private readonly canvas: HTMLCanvasElement, quality: QualityId) {
@@ -53,7 +47,7 @@ export class Stage {
 
   setQuality(id: QualityId): void {
     this.qualityId = id;
-    this.resolutionScale = 1;
+    this.resolution.reset();
     this.rebuild();
     this.resize();
   }
@@ -70,13 +64,13 @@ export class Stage {
     if (!this.composer) return;
     this.renderer.info.reset();
     this.composer.render(dt);
-    this.adaptResolution(dt);
+    if (this.resolution.update(dt)) this.resize();
   }
 
   resize(): void {
     const width = this.canvas.clientWidth || window.innerWidth;
     const height = this.canvas.clientHeight || window.innerHeight;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.quality.maxPixelRatio) * this.resolutionScale);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.quality.maxPixelRatio) * this.resolution.scale);
     this.renderer.setSize(width, height, false);
     this.composer?.setSize(width, height, false);
     this.camera.aspect = width / Math.max(1, height);
@@ -97,18 +91,5 @@ export class Stage {
       new HueSaturationEffect({ saturation: 0.1 }),
       new VignetteEffect({ offset: 0.25, darkness: 0.34 }),
     ));
-  }
-
-  /** 影格時間持續過長時降低內部解析度，回穩後再提高。 */
-  private adaptResolution(dt: number): void {
-    if (dt > 0.09) return;
-    this.frameAverage += (dt - this.frameAverage) * 0.04;
-    this.sinceAdjust += dt;
-    if (this.sinceAdjust < ADJUST_INTERVAL) return;
-    this.sinceAdjust = 0;
-    const previous = this.resolutionScale;
-    if (this.frameAverage > SLOW_FRAME) this.resolutionScale = Math.max(MIN_RESOLUTION, previous - 0.1);
-    else if (this.frameAverage < FAST_FRAME) this.resolutionScale = Math.min(1, previous + 0.05);
-    if (this.resolutionScale !== previous) this.resize();
   }
 }

@@ -3,7 +3,7 @@ import type { TrackDef } from '../types';
 /** 終盤賽道：高空無護欄路段與斷橋飛躍，錯誤會直接掉落。 */
 export const NEON_SKYWAY: TrackDef = {
   id: 'neon-skyway', name: '霓虹天際', tagline: '雲端城市的斷橋飛躍', stars: 4,
-  laps: 3, scale: 1.2, hw: 8.5, shoulder: 1.6, bank: 7,
+  revision: 1, laps: 3, scale: 1.2, hw: 8.5, shoulder: 1.6, bank: 7,
   points: [
     { x: 0, z: 0, y: 40, bridge: true }, { x: 0, z: 90, y: 40, bridge: true }, { x: 32, z: 160, y: 44, bridge: true },
     { x: 100, z: 184, y: 50, bridge: true }, { x: 150, z: 140, y: 54, bridge: true }, { x: 132, z: 78, y: 56, right: 'open', bridge: true },

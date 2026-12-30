@@ -41,7 +41,17 @@ core     數學、亂數、事件匯流排、固定步長迴圈
 1. `FixedLoop` 依經過時間執行 0 到數次 `RaceSession.step`
 2. `InputManager.sample` → `RaceWorld.step`：AI、物理、碰撞、道具、排名，並發出事件
 3. 事件同步觸發粒子、鏡頭晃動、音效與 HUD 提示
-4. `RaceView.update(alpha)` 內插車輛位置，`Stage.render` 執行後製；影格過慢時自動降低解析度
+4. `RaceView.update(alpha)` 內插車輛位置，`Stage.render` 執行後製；影格過慢時自動降低解析度，若降低後沒有變快（例如省電模式鎖 30fps）就還原
+
+若更新途中發生例外，`FixedLoop` 會停止並呼叫 `onError`，由 `Game.fail` 顯示重新載入的畫面；不等待的流程一律以 `Game.run` 執行，失敗時走同一條路。
+
+## 新手教學
+
+`app/Coach` 依車輛狀態決定此刻該提示什麼，不碰畫面；`ui/coachText` 依最後使用的裝置轉成文字。甩尾與道具各成功 2 次後不再提示，進度存在存檔的 `lessons`。賽後建議與降低難度的條件在 `app/advice`。
+
+## 計時紀錄的版本
+
+紀錄與幽靈車附有「手感版本.賽道版本」，與目前不符就不採用，設定與獎盃不受影響。改動路線或場上物件時把該賽道的 `revision` 加 1；改動手感時把 `HANDLING_REVISION` 加 1。`tests/revision.test.ts` 會在內容變了卻忘記更新時失敗。
 
 ## 輸入
 

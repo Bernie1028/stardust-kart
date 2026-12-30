@@ -2,6 +2,7 @@ import { ITEMS } from '../data/items';
 import type { IconSet } from '../render/IconStudio';
 import { TUNING } from '../sim/kart/tuning';
 import type { RaceWorld } from '../sim/race/RaceWorld';
+import type { PromptText } from './coachText';
 import { formatTime, h, icon } from './dom';
 import { slotView } from './itemSlot';
 import { drawTrackMap, type MapProjection } from './minimap';
@@ -27,6 +28,7 @@ export class Hud {
   private readonly rows: readonly HTMLElement[];
   private readonly center = h('div', { class: 'hud-center' });
   private readonly toast = h('div', { class: 'hud-toast' });
+  private readonly coach = h('div', { class: 'hud-coach' });
   private readonly warning = h('div', { class: 'hud-warning' });
   private readonly tierMeter = h('div', { class: 'hud-tier' }, h('i'), h('i'), h('i'));
   private readonly mapBase = h('canvas');
@@ -60,7 +62,7 @@ export class Hud {
       h('div', { class: 'hud-map' }, this.mapBase, this.mapDots),
       h('div', { class: 'hud-bottom-left' }, !solo && this.rank, h('div', { class: 'hud-coins' }, h('i', { class: 'coin' }), this.coins)),
       h('div', { class: 'hud-speed' }, this.speed, h('small', {}, 'km/h'), h('div', { class: 'hud-speed-bar' }, this.speedBar)),
-      this.tierMeter, this.warning, this.center, this.toast);
+      this.tierMeter, this.warning, this.center, this.toast, this.coach);
     this.offs = this.bind();
   }
 
@@ -97,6 +99,14 @@ export class Hud {
     const node = h('div', { class: 'toast' }, text);
     this.toast.replaceChildren(node);
     node.addEventListener('animationend', () => node.remove());
+  }
+
+  /** 新手教學提示；null 代表隱藏。 */
+  showPrompt(prompt: PromptText | null): void {
+    if (!this.changed('coach', prompt ? `${prompt.before}${prompt.key}${prompt.after}` : '')) return;
+    this.coach.classList.toggle('is-visible', prompt !== null);
+    // 隱藏時保留文字，淡出過程才不會先變空白
+    if (prompt) this.coach.replaceChildren(prompt.before, h('kbd', {}, prompt.key), prompt.after);
   }
 
   dispose(): void {

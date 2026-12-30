@@ -6,6 +6,8 @@ export interface LoopCallbacks {
   step(dt: number): void;
   /** 每個畫面更新一次；alpha 為兩次模擬之間的內插比例。 */
   render(alpha: number, frameDt: number): void;
+  /** 更新途中發生例外。迴圈會先停止，否則同一個錯誤會每幀重複且畫面凍結。 */
+  onError(error: unknown): void;
 }
 
 /** 固定步長主迴圈：物理與螢幕更新率脫鉤，60 / 120 / 144Hz 手感一致。 */
@@ -22,7 +24,12 @@ export class FixedLoop {
     this.lastTime = performance.now();
     const tick = (now: number): void => {
       this.handle = requestAnimationFrame(tick);
-      this.advance((now - this.lastTime) / 1000);
+      try {
+        this.advance((now - this.lastTime) / 1000);
+      } catch (error) {
+        this.stop();
+        this.callbacks.onError(error);
+      }
       this.lastTime = now;
     };
     this.handle = requestAnimationFrame(tick);

@@ -1,3 +1,6 @@
+/** 手感改變到會影響計時成績時加 1；所有賽道的舊紀錄與幽靈車會隨之失效。 */
+export const HANDLING_REVISION = 1;
+
 /** 手感參數集中地。單位：公尺、秒、弧度。調整手感只需要改這個檔案。 */
 export const TUNING = {
   radius: 1.15,

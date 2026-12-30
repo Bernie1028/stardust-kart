@@ -6,9 +6,11 @@ import type { IconSet } from '../render/IconStudio';
 import { neutralInput } from '../sim/kart/Kart';
 import { RaceWorld, type RaceResult, type RaceSetup } from '../sim/race/RaceWorld';
 import { Hud } from '../ui/Hud';
+import { promptText } from '../ui/coachText';
+import { Coach, type LessonProgress, type RaceStats } from './Coach';
 import { GhostPlayer, GhostRecorder } from './Ghost';
 import type { InputManager } from './InputManager';
-import type { GhostData } from './SaveData';
+import { recordVersion, type GhostData } from './SaveData';
 
 const INTRO_TIME = 7.8;
 const FINISH_CELEBRATION = 3.4;
@@ -23,12 +25,20 @@ export interface SessionDeps {
   readonly hudHost: HTMLElement;
 }
 
+export interface RaceOutcome {
+  readonly results: readonly RaceResult[];
+  readonly ghost: GhostData | null;
+  readonly stats: RaceStats;
+}
+
 export interface SessionOptions {
   readonly setup: RaceSetup;
   readonly bestTime?: number;
   readonly ghost: GhostData | null;
+  readonly lessons: LessonProgress;
+  readonly onLesson: (progress: LessonProgress) => void;
   readonly onIntroEnd: () => void;
-  readonly onDone: (results: readonly RaceResult[], ghost: GhostData | null) => void;
+  readonly onDone: (outcome: RaceOutcome) => void;
 }
 
 /** 一場由玩家參與的比賽：把模擬、畫面、聲音與 HUD 接在一起，並控制開場與完賽演出。 */
@@ -39,6 +49,7 @@ export class RaceSession {
   stage: SessionStage = 'intro';
   private readonly hud: Hud;
   private readonly sound: RaceAudio;
+  private readonly coach: Coach;
   private readonly playerInput = neutralInput();
   private readonly recorder: GhostRecorder | null;
   private readonly ghost: GhostPlayer | null;
@@ -52,8 +63,9 @@ export class RaceSession {
     this.hud.root.classList.add('is-hidden');
     deps.hudHost.append(this.hud.root);
     this.sound = new RaceAudio(deps.audio, this.world, this.world.player!);
+    this.coach = new Coach(this.world, this.world.player!, options.lessons, options.onLesson);
     const timeTrial = options.setup.mode === 'timeTrial';
-    this.recorder = timeTrial ? new GhostRecorder() : null;
+    this.recorder = timeTrial ? new GhostRecorder(recordVersion(options.setup.track)) : null;
     this.ghost = timeTrial && options.ghost ? new GhostPlayer(this.view.scene, options.ghost) : null;
   }
 
@@ -75,6 +87,7 @@ export class RaceSession {
     }
     this.deps.input.sample(this.playerInput, this.world.phase !== 'countdown');
     this.world.step(dt, this.playerInput);
+    this.coach.update(dt);
     const player = this.world.player!;
     if (!player.finished) this.recorder?.record(player, this.world.time);
     if (this.world.phase !== 'finished') return;
@@ -86,7 +99,7 @@ export class RaceSession {
     } else if (this.stage === 'celebrating' && this.elapsed > FINISH_CELEBRATION) {
       this.stage = 'done';
       this.hud.root.classList.add('is-hidden');
-      this.options.onDone(this.world.results(), this.recorder?.finish(player) ?? null);
+      this.options.onDone({ results: this.world.results(), ghost: this.recorder?.finish(player) ?? null, stats: this.coach.stats });
     }
   }
 
@@ -98,9 +111,12 @@ export class RaceSession {
     if (this.paused) return;
     this.sound.update(frameDt);
     this.hud.update();
+    const { prompt } = this.coach;
+    this.hud.showPrompt(prompt && promptText(prompt, this.deps.input.mode.source));
   }
 
   dispose(): void {
+    this.coach.dispose();
     this.sound.dispose();
     this.hud.dispose();
     this.ghost?.dispose();

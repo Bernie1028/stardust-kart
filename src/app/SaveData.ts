@@ -1,13 +1,22 @@
 import { CHARACTERS } from '../data/characters';
-import type { DifficultyId } from '../data/types';
+import type { DifficultyId, TrackDef } from '../data/types';
 import type { QualityId } from '../render/quality';
+import { HANDLING_REVISION } from '../sim/kart/tuning';
+import { LESSONS, NO_PROGRESS, type LessonProgress } from './Coach';
 import type { SteerSensitivity } from './TouchInput';
 
 export interface GhostData {
   readonly character: string;
   readonly time: number;
+  readonly version: string;
   /** 依固定間隔取樣的 [x, y, z, yaw] 平坦陣列。 */
   readonly frames: readonly number[];
+}
+
+export interface TimeRecord {
+  readonly time: number;
+  /** 創下紀錄時的規則版本，見 recordVersion。 */
+  readonly version: string;
 }
 
 export interface Settings {
@@ -25,9 +34,11 @@ export interface SaveState {
   readonly character: string;
   readonly difficulty: DifficultyId;
   /** 計時賽最佳時間（秒），以賽道編號為鍵。 */
-  readonly bestTimes: Readonly<Record<string, number>>;
+  readonly bestTimes: Readonly<Record<string, TimeRecord>>;
   /** 大獎賽最佳名次，以難度為鍵。 */
   readonly trophies: Readonly<Record<string, number>>;
+  /** 新手教學進度。 */
+  readonly lessons: LessonProgress;
 }
 
 /** 每筆影格的欄位數：x、y、z、yaw。 */
@@ -36,9 +47,21 @@ export const GHOST_STRIDE = 4;
 const KEY = 'stardust-kart/save-v1';
 const GHOST_KEY = 'stardust-kart/ghost-v1/';
 
+/** 加入版本之前的紀錄，都是在第一版規則下創下的。 */
+const FIRST_VERSION = '1.1';
+
+/** 計時紀錄只能與相同手感、相同路線的成績比較。 */
+export const recordVersion = (track: TrackDef): string => `${HANDLING_REVISION}.${track.revision}`;
+
+/** 目前規則下的最佳時間；舊版規則的紀錄視為不存在。 */
+export const bestTimeOn = (save: SaveState, track: TrackDef): number | undefined => {
+  const record = save.bestTimes[track.id];
+  return record?.version === recordVersion(track) ? record.time : undefined;
+};
+
 const DEFAULT: SaveState = {
   settings: { music: 0.7, sfx: 0.8, quality: 'high', autoAccelerate: false, steerSensitivity: 'medium', swapHands: false },
-  character: 'kiro', difficulty: 'normal', bestTimes: {}, trophies: {},
+  character: 'kiro', difficulty: 'normal', bestTimes: {}, trophies: {}, lessons: NO_PROGRESS,
 };
 
 /** 手機的繪圖效能較低，第一次遊玩時預設中等畫質。 */
@@ -49,6 +72,22 @@ const ratio = (v: unknown, fallback: number): number => (typeof v === 'number' &
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(v as T) ? (v as T) : fallback);
 const positiveNumbers = (v: unknown): Record<string, number> =>
   isRecord(v) ? Object.fromEntries(Object.entries(v).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && entry[1] > 0)) : {};
+
+const pickLessons = (v: unknown): Partial<LessonProgress> => {
+  const counts = positiveNumbers(v);
+  return Object.fromEntries(LESSONS.filter((id) => id in counts).map((id) => [id, counts[id]]));
+};
+
+/** 舊存檔的紀錄只有秒數。 */
+const parseRecord = (v: unknown): TimeRecord | null => {
+  const { time, version } = isRecord(v) ? v : { time: v, version: undefined };
+  if (typeof time !== 'number' || !(time > 0)) return null;
+  return { time, version: typeof version === 'string' ? version : FIRST_VERSION };
+};
+const parseRecords = (v: unknown): Record<string, TimeRecord> => {
+  if (!isRecord(v)) return {};
+  return Object.fromEntries(Object.entries(v).map(([id, raw]) => [id, parseRecord(raw)] as const).filter((e): e is [string, TimeRecord] => e[1] !== null));
+};
 
 /** 存檔可能來自舊版或被手動修改，逐欄驗證後才使用。 */
 export const parseSave = (raw: string | null, touchDevice = false): SaveState => {
@@ -74,8 +113,9 @@ export const parseSave = (raw: string | null, touchDevice = false): SaveState =>
     },
     character: typeof data.character === 'string' ? data.character : DEFAULT.character,
     difficulty: oneOf(data.difficulty, ['easy', 'normal', 'hard'], DEFAULT.difficulty),
-    bestTimes: positiveNumbers(data.bestTimes),
+    bestTimes: parseRecords(data.bestTimes),
     trophies: positiveNumbers(data.trophies),
+    lessons: { ...NO_PROGRESS, ...pickLessons(data.lessons) },
   };
 };
 
@@ -85,10 +125,10 @@ export const parseGhost = (raw: string | null): GhostData | null => {
   try {
     const data: unknown = JSON.parse(raw);
     if (!isRecord(data) || !Array.isArray(data.frames)) return null;
-    const { character, time, frames } = data;
+    const { character, time, frames, version } = data;
     const known = CHARACTERS.some((c) => c.id === character);
     const valid = known && Number.isFinite(time) && frames.length % GHOST_STRIDE === 0 && frames.every((n) => Number.isFinite(n));
-    return valid ? { character: character as string, time: time as number, frames } : null;
+    return valid ? { character: character as string, time: time as number, version: typeof version === 'string' ? version : FIRST_VERSION, frames } : null;
   } catch (error) {
     console.warn('幽靈車資料損毀，已忽略', error);
     return null;
@@ -112,8 +152,10 @@ export class SaveStore {
     writeItem(KEY, JSON.stringify(this.current));
   }
 
-  loadGhost(trackId: string): GhostData | null {
-    return parseGhost(readItem(GHOST_KEY + trackId));
+  /** 舊版路線或手感的幽靈車可能會穿牆，不再播放。 */
+  loadGhost(track: TrackDef): GhostData | null {
+    const ghost = parseGhost(readItem(GHOST_KEY + track.id));
+    return ghost?.version === recordVersion(track) ? ghost : null;
   }
 
   saveGhost(trackId: string, ghost: GhostData): void {

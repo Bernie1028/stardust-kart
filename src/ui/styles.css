@@ -22,6 +22,7 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; backgrou
 #ui:empty { pointer-events: none; }
 
 #boot { display: grid; place-items: center; background: #0b0d1c; font-weight: 800; font-size: calc(var(--u) * 2); padding: 2em; text-align: center; transition: opacity 0.4s; }
+#boot .fatal { display: grid; text-wrap: balance; gap: 1.2em; justify-items: center; max-width: 32em; }
 #boot.is-done { opacity: 0; pointer-events: none; }
 
 #curtain { background: linear-gradient(100deg, var(--hot) 0 12%, var(--sun) 12% 20%, var(--ink) 20% 80%, var(--sun) 80% 88%, var(--hot) 88%); transform: translateX(-130%) skewX(-12deg); inset: 0 -30%; opacity: 0; transition: transform 0.25s ease-in, opacity 0s 0.25s; }
@@ -131,7 +132,9 @@ dd { margin-bottom: 0.9em; line-height: 1.55; }
 .result-list .face { width: calc(var(--u) * 3.5); height: calc(var(--u) * 3.5); border-radius: 50%; background: var(--paint); }
 .result-list span { flex: 1; }
 .result-list time { font-variant-numeric: tabular-nums; }
-.result-actions { display: flex; gap: calc(var(--u) * 0.8); }
+.result-note { max-width: calc(var(--u) * 42); font-size: calc(var(--u) * 1.45); font-weight: 700; line-height: 1.55; text-align: left; border-left: 4px solid var(--sun); padding-left: 0.8em; }
+.result-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: calc(var(--u) * 0.8); }
+.result-actions .btn { white-space: nowrap; }
 .tt-result { padding: calc(var(--u) * 2.4) calc(var(--u) * 4); text-align: right; font-size: calc(var(--u) * 1.6); font-weight: 700; }
 .tt-result strong { font-size: calc(var(--u) * 6); font-weight: 900; font-variant-numeric: tabular-nums; }
 .is-faster { color: #6bf0a4; }
@@ -195,6 +198,10 @@ dd { margin-bottom: 0.9em; line-height: 1.55; }
 @keyframes announce { 0% { opacity: 0; transform: scale(2.2); } 18% { opacity: 1; transform: scale(1); } 78% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.85); } }
 .hud-toast { left: 0; right: 0; top: 17%; display: grid; place-items: center; }
 .toast { font-size: calc(var(--u) * 1.7); background: rgba(14, 16, 40, 0.75); padding: 0.4em 1.3em; border-radius: 0.4em; text-shadow: none; animation: toast 1.9s forwards; }
+.hud-coach { left: 50%; top: 25%; transform: translate(-50%, -0.4em); font-size: calc(var(--u) * 1.9); font-weight: 800; background: var(--sun); color: var(--ink); padding: 0.4em 1.1em; border-radius: 0.5em; text-shadow: none; white-space: nowrap; opacity: 0; transition: opacity 0.18s, transform 0.18s; }
+.hud-coach.is-visible { opacity: 1; transform: translate(-50%, 0); }
+body:has(.pause-screen) .hud-coach { visibility: hidden; }
+.hud-coach kbd { margin: 0 0.4em; color: #fff; background: var(--ink); }
 @keyframes toast { 0% { opacity: 0; transform: translateY(0.8em); } 10%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
 /* ── 直式與窄畫面 ── */

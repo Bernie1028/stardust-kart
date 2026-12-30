@@ -71,10 +71,27 @@ test('EventBus 可訂閱、取消與清空', () => {
 test('FixedLoop 固定步長且限制單次補幀量', () => {
   const step = vi.fn();
   const render = vi.fn();
-  const loop = new FixedLoop({ step, render });
+  const loop = new FixedLoop({ step, render, onError: vi.fn() });
   loop.advance(0.05);
   expect(step.mock.calls.length).toBe(3);
   loop.advance(10);
   expect(step.mock.calls.length).toBeLessThanOrEqual(9);
   expect(render).toHaveBeenCalledTimes(2);
+});
+
+test('更新發生例外時停止迴圈並回報一次', () => {
+  const frames: FrameRequestCallback[] = [];
+  const cancel = vi.fn();
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+  vi.stubGlobal('cancelAnimationFrame', cancel);
+  const failure = new Error('壞掉了');
+  const onError = vi.fn();
+  const loop = new FixedLoop({ step: () => { throw failure; }, render: vi.fn(), onError });
+  loop.start();
+  cancel.mockClear();
+  frames[0](performance.now() + 50);
+  expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
+  // 取消的是出錯那一幀已排入的下一次更新
+  expect(cancel).toHaveBeenCalledExactlyOnceWith(2);
+  vi.unstubAllGlobals();
 });

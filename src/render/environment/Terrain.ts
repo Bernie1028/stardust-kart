@@ -2,7 +2,8 @@ import { BufferAttribute, BufferGeometry, Color, DataTexture, FloatType, LinearF
 import { clamp, lerp, smoothstep } from '../../core/math';
 import type { ThemeDef, ThemeId } from '../../data/types';
 import { editShader } from '../shading';
-import { RoadField, type RoadQuery } from './RoadField';
+import { DistantRoads } from './DistantRoads';
+import type { RoadField, RoadQuery, RoadSample } from './RoadField';
 import { TERRAIN_PROFILES, type TerrainProfile } from './terrainProfiles';
 
 const MARGIN = 330;
@@ -10,9 +11,14 @@ const CELL_SIZE = 4.5;
 /** 地形在路面下方的深度，確保不會穿出路面。 */
 const SINK = 0.55;
 const BRIDGE_CLEARANCE = 5;
+/** 附近查詢保證涵蓋約 57 公尺，必須在此之前完全換成遠距離資料。 */
+const FAR_BLEND_START = 14;
+const FAR_BLEND_END = 50;
+/** 整條賽道都是高架橋時，沒有地面路段可供貼合。 */
+const NO_ROAD: RoadQuery = { edge: 400, height: 4 };
 const DETAIL_SCALE = 1 / 9;
 /** 峭壁水平岩層的明暗強度。 */
-const STRATA: Readonly<Record<ThemeId, number>> = { coral: 0.25, canyon: 0.42, aurora: 0.2, neon: 0 };
+const STRATA: Readonly<Record<ThemeId, number>> = { coral: 0.25, canyon: 0.42, aurora: 0.08, neon: 0 };
 
 const cliffNormals = ShaderChunk.normal_fragment_maps.replace(
   /texture2D\( normalMap, vNormalMapUv \)/g, 'mix( texture2D( normalMap, vNormalMapUv ), texture2D( normalMap, sideUv ), steep )',
@@ -29,7 +35,10 @@ export class Terrain {
   private readonly rows: number;
   private readonly heights: Float32Array;
   private readonly profile: TerrainProfile;
+  private readonly farAll: DistantRoads | null;
+  private readonly farGround: DistantRoads | null;
   private readonly query: RoadQuery = { edge: 0, height: 0 };
+  private readonly farQuery: RoadQuery = { edge: 0, height: 0 };
 
   constructor(theme: ThemeDef, private readonly field: RoadField, detail: Texture) {
     this.profile = TERRAIN_PROFILES[theme.id];
@@ -39,6 +48,10 @@ export class Terrain {
     this.rows = Math.ceil((field.maxZ + MARGIN - this.minZ) / CELL_SIZE) + 1;
     this.sizeX = (this.columns - 1) * CELL_SIZE;
     this.sizeZ = (this.rows - 1) * CELL_SIZE;
+    const distant = (samples: readonly RoadSample[]): DistantRoads | null =>
+      (samples.length > 0 ? new DistantRoads(samples, this.minX, this.minZ, this.minX + this.sizeX, this.minZ + this.sizeZ) : null);
+    this.farAll = distant(field.samples);
+    this.farGround = distant(field.samples.filter((s) => !s.bridge));
     this.heights = new Float32Array(this.columns * this.rows);
     const edges = new Float32Array(this.heights.length);
     this.forEachVertex((x, z, i) => {
@@ -80,16 +93,25 @@ export class Terrain {
   private computeHeight(x: number, z: number): number {
     const bridge = this.field.query(x, z, true, this.query);
     const ceiling = bridge.edge < 6 ? bridge.height - BRIDGE_CLEARANCE : Infinity;
-    const allEdge = bridge.edge;
-    const { edge, height } = this.field.query(x, z, false, this.query);
-    const known = Number.isFinite(edge) ? edge : 400;
-    const natural = this.profile.height(x, z, Math.min(known, allEdge), Number.isFinite(edge) ? height : 4);
+    const allEdge = this.extend(bridge, this.farAll, x, z).edge;
+    const { edge, height } = this.extend(this.field.query(x, z, false, this.query), this.farGround, x, z);
+    const natural = this.profile.height(x, z, Math.min(edge, allEdge), height);
+    const nearRoad = edge < 3.5;
     const road = height - SINK;
-    const nearRoad = known < 3.5;
-    const blended = nearRoad ? road : lerp(road, natural, smoothstep(3.5, this.profile.blend, known));
-    const result = Number.isFinite(edge) ? blended : natural;
+    const result = nearRoad ? road : lerp(road, natural, smoothstep(3.5, this.profile.blend, edge));
     // 高架橋下方必須留出空間；若同時有地面路段則以地面路段為準
     return nearRoad ? result : Math.min(result, ceiling);
+  }
+
+  /** 由精確的附近查詢平滑銜接到遠處的粗網格。 */
+  private extend(near: RoadQuery, distant: DistantRoads | null, x: number, z: number): RoadQuery {
+    if (!distant) return Object.assign(near, NO_ROAD);
+    if (near.edge < FAR_BLEND_START) return near;
+    const far = distant.query(x, z, this.farQuery);
+    const t = Number.isFinite(near.edge) ? smoothstep(FAR_BLEND_START, FAR_BLEND_END, near.edge) : 1;
+    near.edge = t === 1 ? far.edge : lerp(near.edge, far.edge, t);
+    near.height = t === 1 ? far.height : lerp(near.height, far.height, t);
+    return near;
   }
 
   private buildGeometry(theme: ThemeDef, edges: Float32Array): BufferGeometry {
@@ -105,9 +127,7 @@ export class Terrain {
       const h = this.heights[i];
       position.set([x, h, z], i * 3);
       uv.set([x * DETAIL_SCALE, z * DETAIL_SCALE], i * 2);
-      const right = this.heights[Math.min(i + 1, count - 1)] - h;
-      const down = this.heights[Math.min(i + this.columns, count - 1)] - h;
-      const slope = Math.hypot(right, down) / CELL_SIZE;
+      const slope = this.slopeAt(i);
       const tint = this.profile.tint(x, z, h, slope, edges[i]);
       mixed.copy(ground).lerp(alt, tint.alt).lerp(cliff, tint.cliff);
       mixed.toArray(color, i * 3);
@@ -130,6 +150,18 @@ export class Terrain {
     geometry.setIndex(new BufferAttribute(index, 1));
     geometry.computeVertexNormals();
     return geometry;
+  }
+
+  /** 以兩側高度計算坡度，山脊兩邊的顏色才會對稱。 */
+  private slopeAt(i: number): number {
+    const { heights, columns } = this;
+    const c = i % columns;
+    const row = i - c;
+    const left = heights[row + Math.max(c - 1, 0)];
+    const right = heights[row + Math.min(c + 1, columns - 1)];
+    const up = heights[Math.max(i - columns, c)];
+    const down = heights[i + columns < heights.length ? i + columns : i];
+    return Math.hypot(right - left, down - up) / (2 * CELL_SIZE);
   }
 
   private buildMaterial(theme: ThemeDef, detail: Texture): MeshStandardMaterial {

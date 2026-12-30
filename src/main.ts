@@ -1,4 +1,5 @@
 import { Game } from './app/Game';
+import { button, h } from './ui/dom';
 import './ui/styles.css';
 
 const element = <T extends HTMLElement>(id: string): T => {
@@ -9,12 +10,15 @@ const element = <T extends HTMLElement>(id: string): T => {
 
 const showFatal = (message: string): void => {
   const boot = element('boot');
-  boot.textContent = message;
+  const reload = button('重新載入', () => location.reload(), 'btn is-primary');
+  boot.replaceChildren(h('div', { class: 'fatal' }, h('p', {}, message), reload));
   boot.classList.remove('is-done');
+  reload.focus();
 };
 
 try {
-  const game = new Game({ canvas: element<HTMLCanvasElement>('stage'), ui: element('ui'), hud: element('hud'), curtain: element('curtain') });
+  const game = new Game({ canvas: element<HTMLCanvasElement>('stage'), ui: element('ui'), hud: element('hud'), curtain: element('curtain') },
+    () => showFatal('遊戲發生錯誤，已經停止。你的設定與紀錄都還在，重新載入後可以繼續玩。'));
   game.start();
   element('boot').classList.add('is-done');
   // 開發模式提供除錯入口，正式版會被移除

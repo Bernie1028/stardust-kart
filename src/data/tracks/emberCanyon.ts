@@ -3,7 +3,7 @@ import type { TrackDef } from '../types';
 /** 中階賽道：八字形立體交叉，考驗高速彎甩尾與大跳台特技。 */
 export const EMBER_CANYON: TrackDef = {
   id: 'ember-canyon', name: '餘燼峽谷', tagline: '橫跨峽谷的八字天橋', stars: 2,
-  laps: 3, scale: 1.18, hw: 8.5, shoulder: 5, bank: 6,
+  revision: 1, laps: 3, scale: 1.18, hw: 8.5, shoulder: 5, bank: 6,
   points: [
     { x: 0, z: 0, y: 1 }, { x: 0, z: 80, y: 1 }, { x: -28, z: 150, y: 4 }, { x: -95, z: 182, y: 9 },
     { x: -162, z: 145, y: 14 }, { x: -158, z: 76, y: 17 }, { x: -85, z: 46, y: 17 }, { x: -40, z: 42, y: 17, bridge: true },

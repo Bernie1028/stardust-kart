@@ -103,6 +103,8 @@ html.is-touch body:has(.pause-screen) :is(.hud-speed, .hud-toast) { visibility: 
 html.is-touch .hud-tier { bottom: calc(var(--safe-b) + var(--u) * 3 + 24px); }
 html.is-touch .hud-warning { top: calc(var(--safe-t) + 34px); bottom: auto; white-space: nowrap; }
 html.is-touch .hud-toast { top: calc(var(--safe-t) + 76px); }
+html.is-touch .hud-coach { top: calc(var(--safe-t) + 114px); font-size: max(15px, calc(var(--u) * 1.7)); }
+html.is-touch .result-note { font-size: max(14px, calc(var(--u) * 1.4)); }
 html.is-touch .toast { font-size: max(13px, calc(var(--u) * 1.5)); max-width: 46vw; text-align: center; }
 
 @media (min-width: 600px) and (min-height: 600px) {
@@ -194,6 +196,7 @@ html.is-touch .result-list small { font-size: 13px; }
   html.is-touch .hud-map { top: calc(var(--safe-t) + var(--pause) + 10px); right: var(--safe-r); }
   html.is-touch .hud-warning { top: calc(var(--safe-t) + 66px); }
   html.is-touch .hud-toast { top: calc(var(--safe-t) + var(--map) + 126px); }
+  html.is-touch .hud-coach { top: calc(var(--safe-t) + var(--map) + 168px); }
   html.is-touch .toast { max-width: 86vw; }
   html.is-touch .touch-hint { position: absolute; left: 50%; top: calc(var(--safe-t) + var(--map) + 66px); transform: translateX(-50%); display: flex; align-items: center; padding-left: 16px; border-radius: 24px; background: rgba(14, 16, 40, 0.82); font-size: 14px; white-space: nowrap; }
   .touch .touch-hint-close { width: 48px; height: 48px; border-radius: 50%; background: transparent; font-size: 16px; pointer-events: auto; }
