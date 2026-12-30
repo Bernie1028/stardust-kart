@@ -17,9 +17,10 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     channel: 'chrome',
-    viewport: { width: 640, height: 360 },
-    // 軟體繪圖的速度取決於像素數，減半密度但不影響版面
-    deviceScaleFactor: useSoftware ? 0.5 : 1,
+    // 一般桌面大小；太小時不同系統的字型會讓按鈕互相遮住
+    viewport: { width: 1280, height: 720 },
+    // 軟體繪圖的速度取決於像素數，降低密度不影響版面
+    deviceScaleFactor: useSoftware ? 0.25 : 1,
     // 畫面卡住時盡快失敗，不必等到整項逾時
     actionTimeout: useSoftware ? 60_000 : 20_000,
     screenshot: 'only-on-failure',
