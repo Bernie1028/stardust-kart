@@ -6,9 +6,6 @@ import type { Kart } from '../sim/kart/Kart';
 import { h, icon } from './dom';
 import { slotView } from './itemSlot';
 
-/** 集氣每升一階的震動長度（毫秒）。 */
-const TIER_VIBRATION = 12;
-
 const holdButton = (control: TouchControl, className: string, label: string, ...children: Node[]): HTMLElement =>
   h('button', { class: `touch-btn ${className}`, attrs: { type: 'button', tabindex: '-1', 'aria-label': label }, data: { control } }, ...children);
 
@@ -28,8 +25,6 @@ export class TouchControls {
   private readonly backLabel = h('span', { class: 'touch-item-back' });
   private readonly item = holdButton('item', 'touch-item', '使用道具', h('span', { class: 'touch-item-empty' }, '道具'), this.itemIcon, this.itemUses, this.nextIcon, this.backLabel);
   private readonly cache = new Map<string, string>();
-  private readonly calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  private tier = 0;
   private active = false;
 
   constructor(private readonly touch: TouchInput, private readonly icons: IconSet, private readonly onPause: () => void) {
@@ -62,7 +57,6 @@ export class TouchControls {
     this.root.classList.toggle('is-active', active);
     // 介面消失後收不到放開事件，先全部放開
     this.touch.releaseAll();
-    this.tier = 0;
   }
 
   // ── 手指事件 ────────────────────────────────────────────
@@ -128,8 +122,6 @@ export class TouchControls {
     this.brake.classList.toggle('is-pressed', touch.isHeld('brake'));
     this.item.classList.toggle('is-pressed', touch.isHeld('item'));
     const tier = kart.driftDir === 0 ? 0 : kart.driftTier;
-    if (tier > this.tier) this.vibrate(TIER_VIBRATION * tier);
-    this.tier = tier;
     if (this.changed('tier', String(tier))) this.drift.dataset.tier = String(tier);
   }
 
@@ -151,11 +143,6 @@ export class TouchControls {
   private showIcon(image: HTMLImageElement, source: string | null): void {
     image.classList.toggle('is-shown', source !== null);
     if (source) image.src = source;
-  }
-
-  private vibrate(duration: number): void {
-    // iOS 沒有震動 API
-    if (!this.calmMotion.matches) navigator.vibrate?.(duration);
   }
 
   private changed(key: string, value: string): boolean {

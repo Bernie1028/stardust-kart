@@ -1,5 +1,6 @@
 import { Color } from 'three';
 import type { SimEvent } from '../../sim/events';
+import { driftTierOf } from '../../sim/kart/drift';
 import type { RaceWorld } from '../../sim/race/RaceWorld';
 import type { CameraRig } from '../CameraRig';
 import { DRIFT_COLORS, type KartView } from '../kart/KartView';
@@ -49,7 +50,7 @@ export const bindEventEffects = ({ world, views, particles, camera, flash }: Eff
     }),
     on('driftTier', (e) => burstAt(e.kart, DRIFT_COLORS[e.tier], 12, 6)),
     on('boost', (e) => {
-      if (isPlayer(e.kart)) camera.shake(e.kind === 'item' || e.kind === 'start' ? 0.35 : 0.2);
+      if (isPlayer(e.kart)) camera.shake(e.kind === 'item' || e.kind === 'start' ? 0.35 : e.kind === 'drift' ? 0.1 + driftTierOf(e.power) * 0.08 : 0.2);
       burstAt(e.kart, FIREWORK[1], 10, 7);
     }),
     on('trick', (e) => burstAt(e.kart, FIREWORK[Math.floor(Math.random() * 4)], 18, 7)),
@@ -65,6 +66,7 @@ export const bindEventEffects = ({ world, views, particles, camera, flash }: Eff
     }),
     on('hit', (e) => {
       if (isPlayer(e.kart)) camera.shake(0.75);
+      else if (isPlayer(e.by)) camera.shake(0.18);
       views[e.kart].punch(0.8);
       burstAt(e.kart, FIREWORK[0], 26, 9);
     }),

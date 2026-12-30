@@ -6,6 +6,11 @@ import { TUNING } from './tuning';
 
 const STEER_THRESHOLD = 0.25;
 
+/** 甩尾加速的強度隨階級提高。 */
+export const driftPower = (tier: number): number => 0.92 + tier * 0.05;
+/** 由加速事件的強度還原甩尾階級。 */
+export const driftTierOf = (power: number): number => Math.round((power - 0.92) / 0.05);
+
 const tierFor = (charge: number): number => {
   let tier = 0;
   for (const level of TUNING.driftTiers) if (charge >= level.charge) tier++;
@@ -16,7 +21,7 @@ const release = (kart: Kart, ctx: KartContext): void => {
   const tier = kart.driftTier;
   cancelDrift(kart);
   kart.yaw = lerpAngle(kart.yaw, kart.moveYaw, TUNING.driftReleaseAlign);
-  if (tier > 0) applyBoost(kart, 'drift', TUNING.driftTiers[tier - 1].boost, ctx, 0.92 + tier * 0.05);
+  if (tier > 0) applyBoost(kart, 'drift', TUNING.driftTiers[tier - 1].boost, ctx, driftPower(tier));
 };
 
 /** 甩尾狀態機：按下 → 小跳 → 落地時依方向進入甩尾 → 集氣 → 放開加速。 */

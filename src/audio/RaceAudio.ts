@@ -4,14 +4,24 @@ import type { SimEvent } from '../sim/events';
 import type { Kart } from '../sim/kart/Kart';
 import { TUNING } from '../sim/kart/tuning';
 import type { RaceWorld } from '../sim/race/RaceWorld';
+import { driftTierOf } from '../sim/kart/drift';
 import type { AudioEngine } from './AudioEngine';
+import { finishSound, tonicOffset } from './cues';
 import { EngineVoice, NoiseLoop } from './sfx/EngineVoice';
 import { SFX, type SfxId } from './sfx/library';
 import { playSound } from './sfx/synth';
+import { StatusCues } from './StatusCues';
 
 const HEARING_RANGE = 65;
 const OPPONENT_VOICES = 3;
 const FINAL_LAP_TEMPO = 1.12;
+/** 縮小時引擎聲變尖。 */
+const SHRUNK_PITCH = 1.35;
+/** 一次打中多人時，確認音只播一次。 */
+const CONFIRM_GAP = 0.2;
+/** 完賽短樂句播完後才接結算曲。 */
+const RESULTS_DELAY = 1.9;
+const DRIFT_SOUND = ['drift1', 'drift2', 'drift3'] as const;
 const ITEM_SOUND: Readonly<Record<ItemId, SfxId | null>> = {
   turbo: null, turbo3: null, disc: 'throw', seeker: 'throw', bomb: 'throw', slime: 'drop', shield: 'shield', prism: 'prism', emp: null, comet: 'comet',
 };
@@ -23,7 +33,9 @@ export class RaceAudio {
   private readonly tires: NoiseLoop;
   private readonly wind: NoiseLoop;
   private readonly rumble: NoiseLoop;
+  private readonly status: StatusCues | null;
   private readonly offs: (() => void)[];
+  private lastConfirm = -Infinity;
   private warningTimer = 0;
   private rouletteTimer = 0;
   private lastRank = 0;
@@ -34,6 +46,7 @@ export class RaceAudio {
     this.tires = new NoiseLoop(audio, 'bandpass', 5);
     this.wind = new NoiseLoop(audio, 'bandpass', 0.5);
     this.rumble = new NoiseLoop(audio, 'lowpass', 0.7);
+    this.status = listener.isPlayer ? new StatusCues(audio, listener, (id, semitones) => this.play(id, 1, 0, semitones)) : null;
     this.lastRank = listener.rank;
     this.offs = this.bind();
   }
@@ -45,19 +58,27 @@ export class RaceAudio {
     const revving = !racing && listener.throttleHeld > 0;
     this.playerEngine.update({
       speed: revving ? Math.min(0.7, listener.throttleHeld * 0.6) : ratio * 0.86, throttle: racing ? ratio > 0.05 : revving,
-      boosting: listener.boostTime > 0, airborne: !listener.grounded, volume: 1, pan: 0,
+      boosting: listener.boostTime > 0, airborne: !listener.grounded, volume: 1, pan: 0, pitch: listener.shrink > 0 ? SHRUNK_PITCH : 1,
     });
     this.updateOpponents();
     const sliding = listener.grounded && (listener.driftDir !== 0 || listener.spinTime > 0);
     this.tires.update(sliding ? 0.2 : 0, 1500 + ratio * 700 + listener.driftTier * 260);
-    this.wind.update(clamp(ratio - 0.55, 0, 1) * 0.2, 500 + ratio * 900);
+    // 加速音效與風聲頻段重疊，加速時讓風聲退後
+    this.wind.update(clamp(ratio - 0.55, 0, 1) * (listener.boostTime > 0 ? 0.12 : 0.2), 500 + ratio * 900);
     const { ribbon, index, u, lateral } = listener.cursor;
     const offroad = listener.grounded && Math.abs(lateral) > ribbon.value(ribbon.hw, index, u);
     this.rumble.update(offroad ? clamp(ratio, 0, 1) * 0.55 : 0, 260);
     this.updateCues(dt);
+    this.status?.update(dt);
+  }
+
+  /** 按了道具鍵但手上沒有道具。 */
+  deny(): void {
+    this.play('denied');
   }
 
   dispose(): void {
+    this.status?.dispose();
     this.offs.forEach((off) => off());
     [this.playerEngine, ...this.opponentEngines, this.tires, this.wind, this.rumble].forEach((voice) => voice.dispose());
   }
@@ -107,8 +128,8 @@ export class RaceAudio {
     return { volume: clamp(1 - distance / HEARING_RANGE, 0, 1), pan: distance > 0.5 ? clamp(((dx * rightX + dz * rightZ) / distance) * 0.75, -1, 1) : 0 };
   }
 
-  private play(id: SfxId, volume = 1, pan = 0): void {
-    playSound(this.audio, SFX[id], volume, pan);
+  private play(id: SfxId, volume = 1, pan = 0, semitones = 0): void {
+    playSound(this.audio, SFX[id], { volume, pan, semitones, output: this.audio.raceBus });
   }
 
   /** 玩家自己的音效完整播放，其他車輛依距離衰減。 */
@@ -137,13 +158,14 @@ export class RaceAudio {
       on('land', (e) => this.playFor(e.kart, 'land', 0.3 + e.impact * 0.7)),
       on('trick', (e) => this.playFor(e.kart, 'trick')),
       on('driftTier', (e) => mine(e.kart) && this.play((['tier1', 'tier2', 'tier3'] as const)[e.tier - 1])),
-      on('boost', (e) => this.playFor(e.kart, e.kind === 'item' || e.kind === 'start' ? 'bigBoost' : 'boost')),
+      on('boost', (e) => this.onBoost(e)),
       on('stall', (e) => this.playFor(e.kart, 'stall')),
       on('wallHit', (e) => this.playFor(e.kart, 'wall', 0.35 + e.intensity * 0.65)),
       on('bump', (e) => this.playFor(mine(e.b) ? e.b : e.a, 'bump', 0.4 + e.intensity * 0.6)),
       on('hit', (e) => {
         this.playFor(e.kart, 'hit');
         if (mine(e.kart)) this.audio.duck(0.45, 0.5);
+        else if (mine(e.by)) this.confirmHit();
       }),
       on('shieldBreak', (e) => this.playFor(e.kart, 'shieldBreak')),
       on('itemBox', (e) => this.playFor(e.kart, 'itemBox')),
@@ -171,8 +193,26 @@ export class RaceAudio {
       }),
       on('finish', (e) => {
         if (!mine(e.kart)) return;
-        this.play(e.rank <= 3 ? 'finishGood' : 'finishPoor');
+        const { theme } = this.world.setup.track;
+        this.play(finishSound(e.rank), 1, 0, tonicOffset(theme.id));
+        this.audio.playSong('results', RESULTS_DELAY);
       }),
     ];
+  }
+
+  private onBoost({ kart, kind, power }: Extract<SimEvent, { type: 'boost' }>): void {
+    if (kind !== 'drift') {
+      this.playFor(kart, kind === 'item' || kind === 'start' ? 'bigBoost' : 'boost');
+      return;
+    }
+    const tier = driftTierOf(power);
+    this.playFor(kart, DRIFT_SOUND[tier - 1]);
+    if (tier === DRIFT_SOUND.length && kart === this.listener.id) this.audio.duck(0.25, 0.3);
+  }
+
+  private confirmHit(): void {
+    if (this.world.time - this.lastConfirm < CONFIRM_GAP) return;
+    this.lastConfirm = this.world.time;
+    this.play('hitConfirm');
   }
 }

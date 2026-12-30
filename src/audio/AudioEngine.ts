@@ -9,6 +9,8 @@ const FADE = 0.35;
 /** 混音基準：音效需要清楚蓋過配樂。 */
 const MUSIC_LEVEL = 0.72;
 const SFX_LEVEL = 1.7;
+/** 暫停時配樂降低音量但不停止，調整音量才聽得到變化。 */
+const PAUSED_MUSIC = 0.4;
 
 export const createNoiseBuffer = (context: BaseAudioContext): AudioBuffer => {
   const buffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
@@ -27,6 +29,17 @@ const createImpulse = (context: BaseAudioContext, seconds: number): AudioBuffer 
   }
   return buffer;
 };
+
+/** 硬限幅：沒有設定 knee 時預設為 30dB，瞬間峰值會穿過去而破音。 */
+export const limitPeaks = (limiter: DynamicsCompressorNode): void => {
+  limiter.threshold.value = -3;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.001;
+  limiter.release.value = 0.18;
+};
+/** 抵消壓縮器自動補償的增益，並為瞬間峰值留餘裕。 */
+export const LIMITER_TRIM = 0.8;
 
 /** 建立樂器輸出與空間效果，供即時播放與離線分析共用。 */
 export const createRack = (context: BaseAudioContext, output: AudioNode, noise: AudioBuffer): InstrumentRack => {
@@ -50,10 +63,14 @@ export const createRack = (context: BaseAudioContext, output: AudioNode, noise: 
 /** 音訊總控：混音匯流排、音量與配樂播放。 */
 export class AudioEngine {
   readonly context: AudioContext;
+  /** 所有音效的總音量；介面音效直接接在這裡。 */
   readonly sfxBus: GainNode;
+  /** 比賽中的音效，暫停時單獨靜音。 */
+  readonly raceBus: GainNode;
   readonly noise: AudioBuffer;
   private readonly musicBus: GainNode;
   private readonly musicDuck: GainNode;
+  private readonly musicPause: GainNode;
   private sequencer: Sequencer | null = null;
   private songOutput: GainNode | null = null;
   private currentSong: SongId | null = null;
@@ -61,15 +78,17 @@ export class AudioEngine {
   constructor(musicVolume: number, sfxVolume: number) {
     this.context = new AudioContext({ latencyHint: 'interactive' });
     const limiter = this.context.createDynamicsCompressor();
-    limiter.threshold.value = -9;
-    limiter.ratio.value = 8;
-    limiter.attack.value = 0.003;
-    limiter.release.value = 0.18;
-    limiter.connect(this.context.destination);
+    limitPeaks(limiter);
+    const trim = this.context.createGain();
+    trim.gain.value = LIMITER_TRIM;
+    limiter.connect(trim).connect(this.context.destination);
     this.musicBus = this.context.createGain();
     this.musicDuck = this.context.createGain();
     this.sfxBus = this.context.createGain();
-    this.musicBus.connect(this.musicDuck).connect(limiter);
+    this.raceBus = this.context.createGain();
+    this.musicPause = this.context.createGain();
+    this.musicBus.connect(this.musicDuck).connect(this.musicPause).connect(limiter);
+    this.raceBus.connect(this.sfxBus);
     this.sfxBus.connect(limiter);
     this.noise = createNoiseBuffer(this.context);
     this.setVolumes(musicVolume, sfxVolume);
@@ -89,10 +108,17 @@ export class AudioEngine {
     this.sfxBus.gain.setTargetAtTime(sfx * sfx * SFX_LEVEL, now, 0.03);
   }
 
-  /** 暫停時整體靜音並保留播放位置。 */
-  setPaused(paused: boolean): void {
-    if (paused) void this.context.suspend();
+  /** 離開頁面時停止一切聲音並保留播放位置。 */
+  setSuspended(suspended: boolean): void {
+    if (suspended) void this.context.suspend();
     else void this.context.resume();
+  }
+
+  /** 比賽暫停：比賽音效靜音、配樂轉小，介面音效照常。 */
+  setRacePaused(paused: boolean): void {
+    const now = this.context.currentTime;
+    this.raceBus.gain.setTargetAtTime(paused ? 0 : 1, now, 0.03);
+    this.musicPause.gain.setTargetAtTime(paused ? PAUSED_MUSIC : 1, now, 0.08);
   }
 
   /** 重要音效出現時短暫壓低配樂。 */

@@ -1,4 +1,5 @@
 import { AudioEngine } from '../audio/AudioEngine';
+import { tonicOffset } from '../audio/cues';
 import type { SongId } from '../audio/music/types';
 import { SFX, type SfxId } from '../audio/sfx/library';
 import { playSound } from '../audio/sfx/synth';
@@ -22,6 +23,7 @@ import { UiManager, type Screen } from '../ui/UiManager';
 import { adviceFor, easierDifficulty } from './advice';
 import { AttractSession } from './AttractSession';
 import { cupFor, gpOutcome, type GpOutcome } from './goals';
+import { Haptics, SAMPLE_RUMBLE } from './Haptics';
 import { InputManager } from './InputManager';
 import { detectTouch, InputMode } from './InputMode';
 import { enterImmersive, guardPageGestures, releaseOrientation } from './mobile';
@@ -49,8 +51,9 @@ const UNLOCK_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown
 /** 遊戲流程總控：決定目前的場景與選單，以及它們之間的切換。 */
 export class Game {
   private readonly mode = new InputMode(detectTouch(location.search, window.matchMedia('(pointer: coarse)').matches));
-  private readonly save = new SaveStore(this.mode.isTouchDevice);
+  private readonly save = new SaveStore({ touchDevice: this.mode.isTouchDevice, calm: window.matchMedia('(prefers-reduced-motion: reduce)').matches });
   private readonly input = new InputManager(this.mode);
+  private readonly haptics = new Haptics(this.mode, () => this.input.gamepad);
   private readonly controls: TouchControls;
   private readonly audio: AudioEngine;
   private readonly stage: Stage;
@@ -70,6 +73,7 @@ export class Game {
     const { settings } = this.save.state;
     this.audio = new AudioEngine(settings.music, settings.sfx);
     this.input.autoAccelerate = settings.autoAccelerate;
+    this.haptics.enabled = settings.haptics;
     this.icons = createIcons();
     this.stage = new Stage(elements.canvas, settings.quality);
     this.ui = new UiManager(elements.ui, this.input, { move: () => this.sfx('uiMove'), confirm: () => this.sfx('uiConfirm'), back: () => this.sfx('uiBack') });
@@ -78,7 +82,7 @@ export class Game {
     this.controls.configure(settings);
     elements.hud.after(this.controls.root);
     this.bindMode();
-    for (const type of UNLOCK_EVENTS) window.addEventListener(type, () => !this.failed && !this.race?.paused && this.audio.unlock());
+    for (const type of UNLOCK_EVENTS) window.addEventListener(type, () => !this.failed && this.audio.unlock());
     // UiManager 先訂閱；有選單開啟時動作不會傳到這裡
     this.input.onMenu((action) => {
       if (this.failed) return true;
@@ -100,14 +104,14 @@ export class Game {
     guardPageGestures(() => mode.isTouch);
   }
 
-  /** 離開頁面時暫停比賽並靜音；回來後只有非暫停狀態才恢復聲音。 */
+  /** 離開頁面時暫停比賽並靜音；比賽要由玩家自己恢復。 */
   private onVisibilityChange(): void {
     if (this.failed) return;
     if (document.hidden) {
       if (this.race?.stage === 'racing') this.pause();
-      this.audio.setPaused(true);
-    } else if (!this.race?.paused) {
-      this.audio.setPaused(false);
+      this.audio.setSuspended(true);
+    } else {
+      this.audio.setSuspended(false);
     }
   }
 
@@ -122,7 +126,8 @@ export class Game {
     if (this.failed) return;
     this.failed = true;
     this.loop.stop();
-    this.audio.setPaused(true);
+    this.audio.setSuspended(true);
+    this.haptics.stop();
     this.ui.show(null);
     this.onFatal();
   }
@@ -183,6 +188,12 @@ export class Game {
     playSound(this.audio, SFX[id]);
   }
 
+  /** 結算曲播放時的號角：壓低配樂並移到相同調性。 */
+  private fanfare(id: SfxId): void {
+    this.audio.duck(0.6, 1.6);
+    playSound(this.audio, SFX[id], { semitones: tonicOffset('results') });
+  }
+
   // ── 選單流程 ────────────────────────────────────────────
 
   private createAttract(): AttractSession {
@@ -215,16 +226,20 @@ export class Game {
   }
 
   private showSettings(onClose: () => void): void {
-    this.ui.show(settingsScreen(this.save.state.settings, (settings) => this.applySettings(settings), onClose));
+    this.ui.show(settingsScreen(this.save.state.settings, (settings) => this.applySettings(settings), onClose, this.haptics.isAvailable));
   }
 
   private applySettings(settings: Settings): void {
-    const qualityChanged = settings.quality !== this.save.state.settings.quality;
+    const previous = this.save.state.settings;
     this.save.update({ settings });
     this.audio.setVolumes(settings.music, settings.sfx);
     this.input.autoAccelerate = settings.autoAccelerate;
     this.controls.configure(settings);
-    if (qualityChanged) this.stage.setQuality(settings.quality);
+    this.haptics.enabled = settings.haptics;
+    // 讓玩家立刻聽到、感受到新的設定
+    if (settings.sfx !== previous.sfx) this.sfx('coin');
+    if (settings.haptics && !previous.haptics) this.haptics.play(SAMPLE_RUMBLE);
+    if (settings.quality !== previous.quality) this.stage.setQuality(settings.quality);
   }
 
   private async toCharacterSelect(): Promise<void> {
@@ -315,6 +330,7 @@ export class Game {
     const again = { label: '再挑戰一次', run: () => this.startGrandPrix(player.id, difficulty) };
     const harder = challenge ? [{ label: `挑戰「${challenge.name}」`, run: () => this.startGrandPrix(player.id, challenge.id) }] : [];
     const { name } = DIFFICULTIES.find((d) => d.id === difficulty)!;
+    if (cupFor(outcome.rank)) this.fanfare('trophy');
     this.show(podiumScreen(this.icons, outcome, name, [...harder, again, { label: '主選單', run: () => this.run(this.toTitle()) }]));
   }
 
@@ -351,7 +367,7 @@ export class Game {
     this.audio.playSong(null);
     await this.swapScene(() => {
       const session = new RaceSession(
-        { stage: this.stage, audio: this.audio, input: this.input, icons: this.icons, hudHost: this.elements.hud },
+        { stage: this.stage, audio: this.audio, input: this.input, haptics: this.haptics, icons: this.icons, hudHost: this.elements.hud },
         {
           setup: { track, difficulty, grid, playerIndex, mode: timeTrial ? 'timeTrial' : 'race', seed: Math.floor(Math.random() * 1e9) },
           bestTime: bestTimeOn(state, track), ghost: timeTrial ? this.save.loadGhost(track) : null,
@@ -373,11 +389,12 @@ export class Game {
     const { race } = this;
     if (!race || race.paused) return;
     race.paused = true;
-    this.audio.setPaused(true);
+    this.haptics.stop();
+    this.audio.setRacePaused(true);
     const resume = (): void => {
       race.paused = false;
       this.input.clearQueued();
-      this.audio.setPaused(false);
+      this.audio.setRacePaused(false);
       this.ui.show(null);
     };
     const { grandPrix } = this;
@@ -386,12 +403,12 @@ export class Game {
       note,
       onResume: resume,
       onRestart: this.grandPrix ? null : () => {
-        this.audio.setPaused(false);
+        this.audio.setRacePaused(false);
         this.run(this.startRace(race.world.setup.track, race.world.setup.difficulty.id));
       },
       onSettings: () => this.showSettings(show),
       onQuit: () => {
-        this.audio.setPaused(false);
+        this.audio.setRacePaused(false);
         this.run(this.toTitle());
       },
     }));
@@ -421,6 +438,7 @@ export class Game {
     const previous = bestTimeOn(this.save.state, track);
     this.show(timeTrialResultScreen(result, previous, this.replayActions(track, 'normal')));
     if (previous !== undefined && previous <= result.time) return;
+    this.fanfare('newRecord');
     this.save.update({ bestTimes: { ...bestTimes, [track.id]: { time: result.time, version: recordVersion(track) } } });
     if (ghost) this.save.saveGhost(track.id, ghost);
   }

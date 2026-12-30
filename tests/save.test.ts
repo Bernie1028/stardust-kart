@@ -20,20 +20,20 @@ test('逐欄驗證，保留有效欄位並捨棄無效欄位', () => {
 });
 
 test('全新的觸控裝置預設中等畫質，但不覆蓋已儲存的選擇', () => {
-  expect(parseSave(null, true).settings.quality).toBe('medium');
-  expect(parseSave(JSON.stringify({ settings: { quality: 'high' } }), true).settings.quality).toBe('high');
-  expect(parseSave(JSON.stringify({ settings: { quality: 'low' } }), true).settings.quality).toBe('low');
+  expect(parseSave(null, { touchDevice: true }).settings.quality).toBe('medium');
+  expect(parseSave(JSON.stringify({ settings: { quality: 'high' } }), { touchDevice: true }).settings.quality).toBe('high');
+  expect(parseSave(JSON.stringify({ settings: { quality: 'low' } }), { touchDevice: true }).settings.quality).toBe('low');
 });
 
 test('沒有觸控欄位的舊存檔仍可載入，並補上預設值', () => {
   const old = { settings: { music: 0.2, sfx: 0.4, quality: 'low', autoAccelerate: true }, character: 'kiro', difficulty: 'easy', bestTimes: {}, trophies: {} };
-  expect(parseSave(JSON.stringify(old)).settings).toEqual({ ...old.settings, steerSensitivity: 'medium', swapHands: false });
+  expect(parseSave(JSON.stringify(old)).settings).toEqual({ ...old.settings, steerSensitivity: 'medium', swapHands: false, haptics: true });
 });
 
 test('觸控設定逐欄驗證', () => {
   const load = (settings: object) => parseSave(JSON.stringify({ settings })).settings;
   expect(load({ steerSensitivity: 'high', swapHands: true })).toMatchObject({ steerSensitivity: 'high', swapHands: true });
-  expect(load({ steerSensitivity: 9, swapHands: 'yes' })).toMatchObject({ steerSensitivity: 'medium', swapHands: false });
+  expect(load({ steerSensitivity: 9, swapHands: 'yes' })).toMatchObject({ steerSensitivity: 'medium', swapHands: false, haptics: true });
 });
 
 test('計時紀錄只在相同規則版本下有效，其他存檔不受影響', () => {

@@ -28,6 +28,8 @@ export interface Settings {
   readonly steerSensitivity: SteerSensitivity;
   /** 觸控的搖桿移到右手、按鈕移到左手。 */
   readonly swapHands: boolean;
+  /** 手把與手機震動。 */
+  readonly haptics: boolean;
 }
 
 export interface SaveState {
@@ -65,12 +67,20 @@ export const bestTimeOn = (save: SaveState, track: TrackDef): number | undefined
 };
 
 const DEFAULT: SaveState = {
-  settings: { music: 0.7, sfx: 0.8, quality: 'high', autoAccelerate: false, steerSensitivity: 'medium', swapHands: false },
+  settings: { music: 0.7, sfx: 0.8, quality: 'high', autoAccelerate: false, steerSensitivity: 'medium', swapHands: false, haptics: true },
   character: 'kiro', difficulty: 'normal', bestTimes: {}, trophies: {}, stars: {}, grandPrix: null, lessons: NO_PROGRESS,
 };
 
+export interface DeviceTraits {
+  readonly touchDevice?: boolean;
+  /** 系統要求減少動態效果。 */
+  readonly calm?: boolean;
+}
+
 /** 手機的繪圖效能較低，第一次遊玩時預設中等畫質。 */
-const TOUCH_DEFAULT: SaveState = { ...DEFAULT, settings: { ...DEFAULT.settings, quality: 'medium' } };
+const defaultsFor = ({ touchDevice = false, calm = false }: DeviceTraits): SaveState => ({
+  ...DEFAULT, settings: { ...DEFAULT.settings, quality: touchDevice ? 'medium' : DEFAULT.settings.quality, haptics: !calm },
+});
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const ratio = (v: unknown, fallback: number): number => (typeof v === 'number' && v >= 0 && v <= 1 ? v : fallback);
@@ -109,8 +119,8 @@ const parseGrandPrix = (v: unknown): GpSnapshot | null => {
 };
 
 /** 存檔可能來自舊版或被手動修改，逐欄驗證後才使用。 */
-export const parseSave = (raw: string | null, touchDevice = false): SaveState => {
-  const fallback = touchDevice ? TOUCH_DEFAULT : DEFAULT;
+export const parseSave = (raw: string | null, device: DeviceTraits = {}): SaveState => {
+  const fallback = defaultsFor(device);
   if (!raw) return fallback;
   let data: unknown;
   try {
@@ -129,6 +139,7 @@ export const parseSave = (raw: string | null, touchDevice = false): SaveState =>
       autoAccelerate: settings.autoAccelerate === true,
       steerSensitivity: oneOf(settings.steerSensitivity, ['low', 'medium', 'high'], DEFAULT.settings.steerSensitivity),
       swapHands: settings.swapHands === true,
+      haptics: typeof settings.haptics === 'boolean' ? settings.haptics : fallback.settings.haptics,
     },
     character: typeof data.character === 'string' ? data.character : DEFAULT.character,
     difficulty: oneOf(data.difficulty, DIFFICULTY_IDS, DEFAULT.difficulty),
@@ -160,8 +171,8 @@ export const parseGhost = (raw: string | null): GhostData | null => {
 export class SaveStore {
   private current: SaveState;
 
-  constructor(touchDevice = false) {
-    this.current = parseSave(readItem(KEY), touchDevice);
+  constructor(device: DeviceTraits = {}) {
+    this.current = parseSave(readItem(KEY), device);
   }
 
   get state(): SaveState {

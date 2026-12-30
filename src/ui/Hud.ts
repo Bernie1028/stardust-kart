@@ -4,6 +4,7 @@ import { TUNING } from '../sim/kart/tuning';
 import type { RaceWorld } from '../sim/race/RaceWorld';
 import type { PromptText } from './coachText';
 import { formatTime, h, icon } from './dom';
+import { hitText } from './hitText';
 import { slotView } from './itemSlot';
 import { drawTrackMap, type MapProjection } from './minimap';
 
@@ -11,6 +12,8 @@ const MAP_SIZE = 420;
 const SPEED_DISPLAY = 4.4;
 const WRONG_WAY_DELAY = 0.7;
 const THREAT_RANGE = 75;
+/** 這段時間內打中的對手合併成一則訊息。 */
+const HIT_GROUP_TIME = 0.4;
 const RANK_COLORS = ['#ffd23e', '#dfe7f5', '#ffa25c'];
 
 /** 比賽 HUD。只在數值改變時寫入 DOM，避免每幀觸發版面計算。 */
@@ -37,6 +40,7 @@ export class Hud {
   private readonly cache = new Map<string, string>();
   private readonly portraits = new Map<number, HTMLImageElement>();
   private readonly offs: (() => void)[];
+  private hits: { readonly at: number; readonly count: number } = { at: -Infinity, count: 0 };
 
   constructor(private readonly world: RaceWorld, private readonly icons: IconSet, bestTime: number | undefined) {
     this.slots = [0, 1].map((i) => {
@@ -95,10 +99,15 @@ export class Hud {
     node.addEventListener('animationend', () => node.remove());
   }
 
-  notify(text: string): void {
-    const node = h('div', { class: 'toast' }, text);
+  notify(text: string, tone: '' | 'is-good' | 'is-bad' = ''): void {
+    const node = h('div', { class: `toast ${tone}` }, text);
     this.toast.replaceChildren(node);
     node.addEventListener('animationend', () => node.remove());
+  }
+
+  /** 按了道具鍵但沒有道具：晃一下空欄位。 */
+  denyItem(): void {
+    this.slots[0].root.animate([{ translate: '-6px' }, { translate: '6px' }, { translate: '-3px' }, { translate: '0' }], { duration: 200 });
   }
 
   /** 新手教學提示；null 代表隱藏。 */
@@ -127,6 +136,12 @@ export class Hud {
       }),
       events.on('stall', (e) => mine(e.kart) && this.notify('油門太早，熄火了！')),
       events.on('trick', (e) => mine(e.kart) && this.notify('特技！')),
+      events.on('hit', (e) => {
+        if (player?.finished) return;
+        if (mine(e.kart)) this.notify(hitText(e.cause, mine(e.by) ? null : this.world.karts[e.by]?.character.name ?? null), 'is-bad');
+        else if (mine(e.by)) this.confirmHit(this.world.karts[e.kart].character.name);
+      }),
+      events.on('shieldBreak', (e) => mine(e.kart) && this.notify('泡泡盾擋下了攻擊！', 'is-good')),
       events.on('lap', (e) => {
         if (!mine(e.kart)) return;
         this.laps.append(h('div', {}, `第 ${e.lap} 圈 ${formatTime(e.time)}`));
@@ -135,6 +150,13 @@ export class Hud {
       events.on('finish', (e) => mine(e.kart) && this.announce('完賽！', 'finish')),
       events.on('itemReady', (e) => mine(e.kart) && this.notify(`${ITEMS[e.item].name}：${ITEMS[e.item].hint}`)),
     ].map((off) => () => void off());
+  }
+
+  private confirmHit(name: string): void {
+    const { time } = this.world;
+    const count = time - this.hits.at < HIT_GROUP_TIME ? this.hits.count + 1 : 1;
+    this.hits = { at: time, count };
+    this.notify(count === 1 ? `打中${name}！` : `打中 ${count} 名對手！`, 'is-good');
   }
 
   private updateItems(): void {

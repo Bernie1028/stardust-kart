@@ -9,6 +9,8 @@ import { Hud } from '../ui/Hud';
 import { promptText } from '../ui/coachText';
 import { Coach, type LessonProgress, type RaceStats } from './Coach';
 import { GhostPlayer, GhostRecorder } from './Ghost';
+import type { Haptics } from './Haptics';
+import { InputAssist } from './InputAssist';
 import type { InputManager } from './InputManager';
 import { recordVersion, type GhostData } from './SaveData';
 
@@ -21,6 +23,7 @@ export interface SessionDeps {
   readonly stage: Stage;
   readonly audio: AudioEngine;
   readonly input: InputManager;
+  readonly haptics: Haptics;
   readonly icons: IconSet;
   readonly hudHost: HTMLElement;
 }
@@ -50,6 +53,8 @@ export class RaceSession {
   private readonly hud: Hud;
   private readonly sound: RaceAudio;
   private readonly coach: Coach;
+  private readonly assist: InputAssist;
+  private readonly unbindHaptics: () => void;
   private readonly playerInput = neutralInput();
   private readonly recorder: GhostRecorder | null;
   private readonly ghost: GhostPlayer | null;
@@ -63,6 +68,8 @@ export class RaceSession {
     this.hud.root.classList.add('is-hidden');
     deps.hudHost.append(this.hud.root);
     this.sound = new RaceAudio(deps.audio, this.world, this.world.player!);
+    this.assist = new InputAssist(this.world, this.world.player!);
+    this.unbindHaptics = deps.haptics.bind(this.world, this.world.player!.id);
     this.coach = new Coach(this.world, this.world.player!, options.lessons, options.onLesson);
     const timeTrial = options.setup.mode === 'timeTrial';
     this.recorder = timeTrial ? new GhostRecorder(recordVersion(options.setup.track)) : null;
@@ -86,6 +93,11 @@ export class RaceSession {
       return;
     }
     this.deps.input.sample(this.playerInput, this.world.phase !== 'countdown');
+    this.assist.apply(this.playerInput, dt);
+    if (this.assist.denied) {
+      this.sound.deny();
+      this.hud.denyItem();
+    }
     this.world.step(dt, this.playerInput);
     this.coach.update(dt);
     const player = this.world.player!;
@@ -116,6 +128,7 @@ export class RaceSession {
   }
 
   dispose(): void {
+    this.unbindHaptics();
     this.coach.dispose();
     this.sound.dispose();
     this.hud.dispose();

@@ -67,6 +67,11 @@ export class InputManager {
     return () => this.menuHandlers.delete(handler);
   }
 
+  /** 目前連接的標準手把。 */
+  get gamepad(): Gamepad | null {
+    return this.pad();
+  }
+
   get lookBack(): boolean {
     return this.any(KEYS.lookBack) || this.pad()?.buttons[PAD.y]?.pressed === true || this.touch.lookBack;
   }

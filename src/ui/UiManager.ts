@@ -37,6 +37,13 @@ export class UiManager {
       this.handle(action);
       return open;
     });
+    // 鍵盤與手把的確定音在 handle 播放；detail 為 0 代表由程式觸發的點擊
+    host.addEventListener('click', (event) => {
+      const target = (event.target as Element).closest('button[data-nav]');
+      if (!target || event.detail === 0) return;
+      if (target.classList.contains('back-btn')) this.sounds.back();
+      else this.sounds.confirm();
+    });
     host.addEventListener('pointerover', (event) => {
       // 手指沒有懸停；觸控時由點按決定，不移動焦點
       if (event.pointerType === 'touch') return;
@@ -94,7 +101,6 @@ export class UiManager {
       if (direction === 'left') focused.stepDown();
       else focused.stepUp();
       focused.dispatchEvent(new Event('input', { bubbles: true }));
-      this.sounds.move();
       return;
     }
     const items = navItems(root);

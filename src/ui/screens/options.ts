@@ -80,7 +80,7 @@ const sliderRow = (label: string, value: number, onChange: (value: number) => vo
   return h('label', { class: 'setting' }, h('span', {}, label), input);
 };
 
-export const settingsScreen = (settings: Settings, onChange: (next: Settings) => void, onBack: () => void): Screen => {
+export const settingsScreen = (settings: Settings, onChange: (next: Settings) => void, onBack: () => void, canVibrate: boolean): Screen => {
   let current = settings;
   const apply = (patch: Partial<Settings>): void => {
     current = { ...current, ...patch };
@@ -96,6 +96,7 @@ export const settingsScreen = (settings: Settings, onChange: (next: Settings) =>
         choiceRow('轉向靈敏度', [['low', '低'], ['medium', '中'], ['high', '高']], settings.steerSensitivity, (steerSensitivity) => apply({ steerSensitivity }), 'touch-only'),
         choiceRow('搖桿位置', [['left', '左手'], ['right', '右手']], settings.swapHands ? 'right' : 'left', (side) => apply({ swapHands: side === 'right' }), 'touch-only'),
         choiceRow('畫質', qualities, settings.quality, (quality) => apply({ quality })),
+        canVibrate && choiceRow('震動', [['off', '關'], ['on', '開']], settings.haptics ? 'on' : 'off', (v) => apply({ haptics: v === 'on' })),
         choiceRow('自動油門', [['off', '關'], ['on', '開']], settings.autoAccelerate ? 'on' : 'off', (v) => apply({ autoAccelerate: v === 'on' }), 'no-touch'),
         h('p', { class: 'setting-note' }, '植被密度與陰影解析度會在下一場比賽套用。')),
       button('完成', onBack, 'btn is-primary no-touch')),

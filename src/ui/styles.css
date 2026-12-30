@@ -236,6 +236,8 @@ dd { margin-bottom: 0.9em; line-height: 1.55; }
 @keyframes announce { 0% { opacity: 0; transform: scale(2.2); } 18% { opacity: 1; transform: scale(1); } 78% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.85); } }
 .hud-toast { left: 0; right: 0; top: 17%; display: grid; place-items: center; }
 .toast { font-size: calc(var(--u) * 1.7); background: rgba(14, 16, 40, 0.75); padding: 0.4em 1.3em; border-radius: 0.4em; text-shadow: none; animation: toast 1.9s forwards; }
+.toast.is-good { background: #ffd23e; color: var(--ink); }
+.toast.is-bad { background: rgba(196, 30, 66, 0.92); }
 .hud-coach { left: 50%; top: 25%; transform: translate(-50%, -0.4em); font-size: calc(var(--u) * 1.9); font-weight: 800; background: var(--sun); color: var(--ink); padding: 0.4em 1.1em; border-radius: 0.5em; text-shadow: none; white-space: nowrap; opacity: 0; transition: opacity 0.18s, transform 0.18s; }
 .hud-coach.is-visible { opacity: 1; transform: translate(-50%, 0); }
 body:has(.pause-screen) .hud-coach { visibility: hidden; }

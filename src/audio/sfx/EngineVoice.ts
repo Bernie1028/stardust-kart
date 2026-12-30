@@ -13,6 +13,8 @@ export interface EngineState {
   readonly airborne: boolean;
   readonly volume: number;
   readonly pan: number;
+  /** 音高倍率，縮小時會變尖。 */
+  readonly pitch?: number;
 }
 
 /** 一具引擎聲：雙鋸齒波加次諧波，並以檔位模擬轉速起落。 */
@@ -30,7 +32,7 @@ export class EngineVoice {
     this.gain = context.createGain();
     this.gain.gain.value = 0;
     this.panner = context.createStereoPanner();
-    this.filter.connect(this.gain).connect(this.panner).connect(audio.sfxBus);
+    this.filter.connect(this.gain).connect(this.panner).connect(audio.raceBus);
     const layers: [OscillatorType, number, number][] = [['sawtooth', 1, 0.5], ['sawtooth', 1.502, 0.22], ['square', 0.5, 0.36], ['triangle', 3.01, 0.12]];
     this.oscillators = layers.map(([type, ratio, level]) => {
       const node = context.createOscillator();
@@ -43,13 +45,13 @@ export class EngineVoice {
     });
   }
 
-  update({ speed, throttle, boosting, airborne, volume, pan }: EngineState): void {
+  update({ speed, throttle, boosting, airborne, volume, pan, pitch = 1 }: EngineState): void {
     const now = this.audio.context.currentTime;
     const position = clamp(speed, 0, 0.999) * GEARS;
     const gear = Math.floor(position);
     const rpm = 0.32 + (position - gear) * 0.5 + gear * 0.17;
     const surge = (boosting ? 1.22 : 1) * (airborne ? 1.12 : 1) * (throttle ? 1 : 0.86);
-    const frequency = IDLE_FREQUENCY * this.character * (1 + rpm * 2.1) * surge;
+    const frequency = IDLE_FREQUENCY * this.character * (1 + rpm * 2.1) * surge * pitch;
     for (const { node, ratio } of this.oscillators) node.frequency.setTargetAtTime(frequency * ratio, now, SMOOTH);
     this.filter.frequency.setTargetAtTime(340 + rpm * 1100 + (throttle ? 520 : 0) + (boosting ? 900 : 0), now, SMOOTH);
     this.gain.gain.setTargetAtTime(volume * (throttle ? 0.1 : 0.06), now, SMOOTH);
@@ -80,7 +82,7 @@ export class NoiseLoop {
     this.filter.Q.value = q;
     this.gain = context.createGain();
     this.gain.gain.value = 0;
-    this.source.connect(this.filter).connect(this.gain).connect(audio.sfxBus);
+    this.source.connect(this.filter).connect(this.gain).connect(audio.raceBus);
     this.source.start();
   }
 
