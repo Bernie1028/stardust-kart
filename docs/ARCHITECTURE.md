@@ -83,6 +83,7 @@ core     數學、亂數、事件匯流排、固定步長迴圈
 ## 光影
 
 - `render/shading.ts` 是修改 Three.js 內建著色器的唯一入口：限制最高亮度、讓霧氣朝太陽染色、車輛輪廓光與淡出。升級 Three.js 時先檢查這個檔案。
+- 碰撞回饋一律透過 `sim/impacts` 的 `onImpact` 訂閱：貼著摩擦時模擬每步都會發事件，它只放行每次接觸的開頭與突然變重的瞬間，畫面、聲音與震動才會同步。車身晃動在 `render/kart/ImpactSway`，只改外觀，不影響位置、朝向與計時紀錄。
 - 每條賽道的光影風格（輪廓光、補光、反射、光束、調色）集中在 `render/look.ts`，與玩法和計時紀錄無關。天空、霧與主光顏色仍在 `data/tracks` 的 `theme`。
 - 後製順序由 `render/Stage.ts` 組成：場景 → `AtmosphereEffect`（光束與遠景柔焦，依深度避開近處）→ `SpeedEffect`（只在加速或閃光時執行）→ 泛光、色調映射、`GradeEffect` 調色。各畫質的取樣數在 `render/quality.ts`；低畫質沒有光束、柔焦與速度模糊，但保留速度線和閃光。
 - 擋在鏡頭與玩家之間的對手由 `render/kart/occlusion.ts` 決定淡出程度，以多重取樣覆蓋率呈現，不需要透明排序。

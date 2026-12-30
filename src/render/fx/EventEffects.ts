@@ -4,6 +4,7 @@ import { driftTierOf } from '../../sim/kart/drift';
 import type { RaceWorld } from '../../sim/race/RaceWorld';
 import type { CameraRig } from '../CameraRig';
 import { DRIFT_COLORS, type KartView } from '../kart/KartView';
+import { bindImpactEffects } from './impactEffects';
 import type { Particles } from './Particles';
 import { strongerBoost } from './speedBlur';
 
@@ -17,12 +18,14 @@ interface EffectTargets {
   readonly views: readonly KartView[];
   readonly particles: Particles;
   readonly camera: CameraRig;
+  /** 玩家要求減少動態效果。 */
+  readonly calm: boolean;
   /** 全螢幕閃光。 */
   flash(amount: number): void;
 }
 
 /** 把模擬事件轉換成一次性視覺特效。回傳取消訂閱函式。 */
-export const bindEventEffects = ({ world, views, particles, camera, flash }: EffectTargets): (() => void) => {
+export const bindEventEffects = ({ world, views, particles, camera, calm, flash }: EffectTargets): (() => void) => {
   const isPlayer = (id: number): boolean => world.karts[id]?.isPlayer === true;
   const on = <T extends SimEvent['type']>(type: T, handler: (event: Extract<SimEvent, { type: T }>) => void): (() => void) => world.events.on(type, handler);
   const burst = (x: number, y: number, z: number, color: Color, count: number, power: number, size = 0.3): void => {
@@ -56,16 +59,7 @@ export const bindEventEffects = ({ world, views, particles, camera, flash }: Eff
       burstAt(e.kart, FIREWORK[1], 10, 7);
     }),
     on('trick', (e) => burstAt(e.kart, FIREWORK[Math.floor(Math.random() * 4)], 18, 7)),
-    on('wallHit', (e) => {
-      if (isPlayer(e.kart)) camera.shake(0.15 + e.intensity * 0.4);
-      if (e.intensity > 0.2) burstAt(e.kart, GOLD, Math.round(6 + e.intensity * 14), 7);
-    }),
-    on('bump', (e) => {
-      if (isPlayer(e.a) || isPlayer(e.b)) camera.shake(0.12 + e.intensity * 0.3);
-      const a = views[e.a].root.position;
-      const b = views[e.b].root.position;
-      burst((a.x + b.x) / 2, (a.y + b.y) / 2 + 0.6, (a.z + b.z) / 2, WHITE, 8, 5);
-    }),
+    bindImpactEffects({ world, views, particles, camera, calm }),
     on('hit', (e) => {
       if (isPlayer(e.kart)) camera.shake(0.75);
       else if (isPlayer(e.by)) camera.shake(0.18);

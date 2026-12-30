@@ -6,6 +6,7 @@ import type { CharacterDef, CupId } from '../data/types';
 import { Confetti } from './fx/Confetti';
 import { box, disposeTree, GeoBuilder } from './geometry';
 import { KartModel } from './kart/KartModel';
+import { prefersCalm } from './motion';
 import type { Stage } from './Stage';
 import { createStudioEnvironment } from './studio';
 import { createTrophy } from './trophy';
@@ -51,7 +52,7 @@ export class PodiumView {
   private readonly trophyY: number;
   private readonly key = new SpotLight('#fff1dc', 420, 40, 0.62, 0.7);
   /** 玩家要求減少動態效果時為 0，整個場景靜止。 */
-  private readonly motion = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1;
+  private readonly motion = prefersCalm() ? 0 : 1;
   private time = 0;
 
   constructor(private readonly stage: Stage, { ranking, player, cup }: PodiumCast) {

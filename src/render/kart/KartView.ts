@@ -6,12 +6,12 @@ import { TUNING } from '../../sim/kart/tuning';
 import type { Particles } from '../fx/Particles';
 import type { SkidMarks } from '../fx/SkidMarks';
 import { ContactShadow } from './ContactShadow';
+import { ImpactSway, toLocal, type Direction } from './ImpactSway';
 import { KartModel } from './KartModel';
 
 /** 甩尾集氣各階段的火花顏色：未集滿、一階、二階、三階。 */
 export const DRIFT_COLORS = [new Color(1.4, 1.2, 0.8), new Color(0.25, 1.1, 3.2), new Color(3.4, 1.35, 0.15), new Color(3.1, 0.4, 3.3)] as const;
 const SMOKE = new Color(0.82, 0.84, 0.9);
-const FLAME = new Color(3.2, 1.3, 0.25);
 const DRIFT_VISUAL_YAW = 0.34;
 const SPIN_TURNS = 2;
 
@@ -40,7 +40,10 @@ const shieldMaterial = (): ShaderMaterial => new ShaderMaterial({
     }`,
 });
 
-const TRAIL_FILL = 3;
+/** 車身底部外緣與中心的距離，晃動時據此抬高車身，避免陷入地面。 */
+const HALF_WIDTH = 0.75;
+const HALF_LENGTH = 1.5;
+
 const FADE_RATE = 12;
 
 const flameGeometry = new ConeGeometry(0.17, 1, 12, 1, true).translate(0, 0.5, 0).rotateX(-Math.PI / 2);
@@ -69,8 +72,10 @@ export class KartView {
   /** 目前生效中的加速種類，決定畫面效果強弱。 */
   boostKind: BoostKind | null = null;
   private wasDrifting = false;
+  private readonly sway: ImpactSway;
 
-  constructor(readonly kart: Kart, private readonly scene: Scene, private readonly particles: Particles, private readonly skids: SkidMarks) {
+  constructor(readonly kart: Kart, private readonly scene: Scene, private readonly particles: Particles, private readonly skids: SkidMarks, motion = 1) {
+    this.sway = new ImpactSway(motion);
     this.model = new KartModel(kart.character);
     this.root.add(this.model.root, this.shadow.mesh);
     const material = flameMaterial();
@@ -92,6 +97,11 @@ export class KartView {
   /** 落地、受擊等瞬間壓縮。 */
   punch(amount: number): void {
     this.squash = Math.max(this.squash, amount);
+  }
+
+  /** 碰撞使車身晃動；push 為世界座標的受力方向，mass 為輕重造成的倍率。 */
+  impact(push: Direction, intensity: number, mass: number): void {
+    this.sway.hit(toLocal(push, this.root.rotation.y), intensity, mass);
   }
 
   /** 擋住玩家視線時逐漸淡出，target 為 1 時恢復。 */
@@ -125,10 +135,15 @@ export class KartView {
     this.model.root.rotation.set(-kart.pitch - this.trickSpin, 0, -kart.roll);
     this.model.root.position.y = kart.tricked ? Math.sin(Math.min(this.trickSpin, Math.PI)) * 0.8 : 0;
     const rumble = kart.grounded && kart.speed > 4 ? Math.sin(time * 47 + kart.id) * 0.008 : 0;
-    body.rotation.set(kart.boostTime > 0 ? -0.05 : 0, 0, this.lean);
-    body.position.y = rumble;
-    driver.rotation.z = -this.lean * 1.5;
-    head.rotation.set(0.05, -kart.steer * 0.42 + (kart.driftDir ? kart.driftDir * 0.18 : 0), -this.lean * 0.6);
+    const { sway } = this;
+    if (kart.respawn > 0) sway.reset();
+    sway.update(dt, kart.spinTime <= 0 && !kart.tricked);
+    const roll = this.lean + sway.roll;
+    const lift = HALF_WIDTH * Math.max(0, Math.abs(roll) - Math.abs(this.lean)) + HALF_LENGTH * Math.abs(Math.sin(sway.pitch));
+    body.rotation.set((kart.boostTime > 0 ? -0.05 : 0) + sway.pitch, 0, roll);
+    body.position.set(sway.shift, rumble + lift, 0);
+    driver.rotation.z = -this.lean * 1.5 + sway.driverRoll;
+    head.rotation.set(0.05 + sway.headPitch, -kart.steer * 0.42 + (kart.driftDir ? kart.driftDir * 0.18 : 0), -this.lean * 0.6 + sway.headRoll);
 
     const wind = clamp(kart.speed / TUNING.topSpeed, 0, 1.4);
     const flutter = Math.sin(time * (7 + wind * 9) + kart.id) * (0.05 + wind * 0.09);
@@ -208,16 +223,6 @@ export class KartView {
         }
         if (kart.driftTier > 0) particles.emitGlow({ x, y: p.y + 0.18, z, life: 0.07, size: 0.75 + kart.driftTier * 0.16, color, alpha: 0.5 });
         if (Math.random() < 0.45) particles.emitSmoke({ x, y: p.y + 0.2, z, vx: jitter(1.5), vy: 0.9, vz: jitter(1.5), life: 0.55, size: 0.5, grow: 3.2, color: SMOKE, alpha: 0.22, drag: 1 });
-      }
-    }
-    if (kart.boostTime > 0 && kart.comet <= 0) {
-      for (const [ex, ey, ez] of this.model.exhausts) {
-        // 每步補上數個中間點，高速時尾焰才會連成一條而不是一顆顆光點
-        for (let i = 0; i < TRAIL_FILL; i++) {
-          const behind = (kart.speed / 60) * (i / TRAIL_FILL);
-          const [x, z] = this.toWorld(ex, ez - 0.4 - behind, heading);
-          particles.emitGlow({ x, y: p.y + ey, z, vx: backX * 6 + jitter(0.8), vy: 0.3 + jitter(0.6), vz: backZ * 6 + jitter(0.8), life: 0.09 + Math.random() * 0.08, size: 0.24, grow: 0.15, color: FLAME, alpha: 0.4, stretch: 0.55 });
-        }
       }
     }
     if (kart.comet > 0) this.emitComet(jitter);

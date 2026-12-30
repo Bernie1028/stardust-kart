@@ -3,6 +3,7 @@ import type { ItemId } from '../data/types';
 import type { SimEvent } from '../sim/events';
 import type { Kart } from '../sim/kart/Kart';
 import { TUNING } from '../sim/kart/tuning';
+import { onImpact } from '../sim/impacts';
 import type { RaceWorld } from '../sim/race/RaceWorld';
 import { driftTierOf } from '../sim/kart/drift';
 import type { AudioEngine } from './AudioEngine';
@@ -161,8 +162,10 @@ export class RaceAudio {
       on('driftTier', (e) => mine(e.kart) && this.play((['tier1', 'tier2', 'tier3'] as const)[e.tier - 1])),
       on('boost', (e) => this.onBoost(e)),
       on('stall', (e) => this.playFor(e.kart, 'stall')),
-      on('wallHit', (e) => this.playFor(e.kart, 'wall', 0.35 + e.intensity * 0.65)),
-      on('bump', (e) => this.playFor(mine(e.b) ? e.b : e.a, 'bump', 0.4 + e.intensity * 0.6)),
+      onImpact(this.world, (e) => this.guard(() => {
+        if (e.type === 'wallHit') this.playFor(e.kart, 'wall', 0.35 + e.intensity * 0.65);
+        else this.playFor(mine(e.b) ? e.b : e.a, 'bump', 0.4 + e.intensity * 0.6);
+      })),
       on('hit', (e) => {
         this.playFor(e.kart, 'hit');
         if (mine(e.kart)) this.audio.duck(0.45, 0.5);

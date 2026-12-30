@@ -1,4 +1,5 @@
 import type { SimEvent } from '../sim/events';
+import { LIGHT_IMPACT, onImpact } from '../sim/impacts';
 import { driftTierOf } from '../sim/kart/drift';
 import type { RaceWorld } from '../sim/race/RaceWorld';
 import type { InputMode } from './InputMode';
@@ -11,7 +12,6 @@ export interface Rumble {
   readonly ms: number;
 }
 
-const MIN_WALL_IMPACT = 0.2;
 const MIN_LANDING = 0.4;
 /** 手機馬達只能開關，更短的震動感覺不到。 */
 const MIN_PHONE_MS = 10;
@@ -41,7 +41,7 @@ export const rumbleFor = (event: SimEvent, player: number): Rumble | null => {
     case 'finish': return { strong: 0.5, weak: 0.6, ms: 420 };
     case 'boost': return boostRumble(event);
     case 'driftTier': return { strong: 0, weak: 0.3 + event.tier * 0.2, ms: 25 + event.tier * 15 };
-    case 'wallHit': return event.intensity < MIN_WALL_IMPACT ? null : { strong: 0.3 + event.intensity * 0.6, weak: 0.3, ms: 120 };
+    case 'wallHit': return event.intensity < LIGHT_IMPACT ? null : { strong: 0.3 + event.intensity * 0.6, weak: 0.3, ms: 120 };
     case 'land': return event.impact < MIN_LANDING ? null : { strong: event.impact * 0.6, weak: 0.1, ms: 100 };
     case 'itemReady': return { strong: 0, weak: 0.35, ms: 40 };
     default: return null;
@@ -92,13 +92,14 @@ export class Haptics {
 
   /** 回傳取消訂閱函式。 */
   bind(world: RaceWorld, player: number): () => void {
-    const types = ['hit', 'fall', 'stall', 'shieldBreak', 'finish', 'boost', 'driftTier', 'wallHit', 'bump', 'land', 'itemReady'] as const;
-    const offs = types.map((type) => world.events.on(type, (event) => {
+    const types = ['hit', 'fall', 'stall', 'shieldBreak', 'finish', 'boost', 'driftTier', 'land', 'itemReady'] as const;
+    const react = (event: SimEvent): void => {
       // 完賽後由電腦接手駕駛，不再是玩家的操作
       if (world.karts[player].finished && event.type !== 'finish') return;
       const rumble = rumbleFor(event, player);
       if (rumble) this.play(rumble);
-    }));
+    };
+    const offs = [onImpact(world, react), ...types.map((type) => world.events.on(type, react))];
     return () => offs.forEach((off) => off());
   }
 

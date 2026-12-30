@@ -28,7 +28,8 @@ void main() {
   float speed = length(velocity.xy);
   if (speed > 0.01) {
     vec2 dir = velocity.xy / speed;
-    corner = dir * corner.y * (1.0 + speed) + vec2(-dir.y, dir.x) * corner.x;
+    // 只旋轉不鏡射，否則會變成背面而不顯示
+    corner = dir * corner.y * (1.0 + speed) + vec2(dir.y, -dir.x) * corner.x;
   }
   center.xy += corner;
   gl_Position = projectionMatrix * center;

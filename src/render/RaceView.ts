@@ -19,6 +19,7 @@ import { occlusionOpacity } from './kart/occlusion';
 import { SCENERY, type SceneryUpdate } from './scenery';
 import { windTime } from './scenery/wind';
 import { LOOKS } from './look';
+import { prefersCalm } from './motion';
 import type { Stage } from './Stage';
 import { createNoiseNormalTexture } from './textures';
 import { createBarriers } from './track/Barriers';
@@ -28,6 +29,8 @@ import { TrackProps } from './track/TrackProps';
 /** 速度模糊出現與消退的快慢。 */
 const BLUR_ATTACK = 8;
 const BLUR_RELEASE = 3.5;
+/** 玩家要求減少動態效果時，碰撞晃動的幅度。 */
+const CALM_SWAY = 0.3;
 
 /** 一場比賽的完整畫面。只讀取 RaceWorld，不會修改任何模擬狀態。 */
 export class RaceView {
@@ -76,7 +79,8 @@ export class RaceView {
 
     this.particles = new Particles(this.scene, quality.particles);
     this.skids = new SkidMarks(this.scene);
-    this.karts = world.karts.map((kart) => new KartView(kart, this.scene, this.particles, this.skids));
+    const calm = prefersCalm();
+    this.karts = world.karts.map((kart) => new KartView(kart, this.scene, this.particles, this.skids, calm ? CALM_SWAY : 1));
     const dust = new Color(theme.ground).lerp(new Color('#ffffff'), 0.15);
     this.karts.forEach((view) => {
       view.dustColor = dust;
@@ -86,7 +90,7 @@ export class RaceView {
     this.cameraRig = new CameraRig(stage.camera, track);
     this.focus = world.player?.id ?? 0;
     this.unbindEffects = bindEventEffects({
-      world, views: this.karts, particles: this.particles, camera: this.cameraRig,
+      world, views: this.karts, particles: this.particles, camera: this.cameraRig, calm,
       flash: (amount) => {
         this.flash = amount;
       },
