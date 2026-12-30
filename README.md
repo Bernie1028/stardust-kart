@@ -40,6 +40,7 @@ npm run preview    # 預覽正式版
 ```bash
 npm test                 # 全部測試，含重播比對
 npm run coverage         # 覆蓋率，core / data / sim 門檻 80%
+npm run build && npm run e2e   # 以已安裝的 Chrome 實際開啟正式版（SOFTWARE=1 可重現 CI 的軟體繪圖）
 bash tests/report.sh     # 四條賽道的平衡報表（勝率、撞牆、道具使用）
 SKILL=coral-bay npx vitest run --disable-console-intercept tests/skill.test.ts   # 各程度玩家的名次
 ```
@@ -49,5 +50,7 @@ SKILL=coral-bay npx vitest run --disable-console-intercept tests/skill.test.ts  
 ```bash
 UPDATE_REPLAY=1 npx vitest run tests/replay.test.ts
 ```
+
+推到 main 或開 PR 時，GitHub Actions 會執行單元測試與瀏覽器測試；全部通過後，main 才會自動部署。
 
 架構、擴充方式與移植說明請見 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。

@@ -1,0 +1,74 @@
+import { expect, test } from '@playwright/test';
+import { TRACKS } from '../src/data/tracks';
+import { drive, expectScenery, isAudioWarning, openTitle, startRace, useLowQuality, watchErrors } from './game';
+
+/** 故障確實發生過，而且只提醒一次、沒有其他錯誤。 */
+const expectOnlyAudioWarning = (errors: readonly string[]): void => {
+  expect(errors.filter((text) => !isAudioWarning(text))).toEqual([]);
+  expect(errors).toHaveLength(1);
+};
+
+test('預設畫質能進入標題，並開啟設定與操作說明', async ({ page }) => {
+  const errors = watchErrors(page);
+  await openTitle(page);
+  await expectScenery(page);
+  for (const name of ['設定', '操作說明']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByRole('heading', { name })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.title-screen')).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});
+
+for (const track of TRACKS) {
+  test(`${track.name}：能開始比賽、前進、暫停並離開`, async ({ page }) => {
+    const errors = watchErrors(page);
+    await useLowQuality(page);
+    await openTitle(page);
+    await startRace(page, track.name);
+    await drive(page);
+    await expectScenery(page);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: '離開比賽' }).click();
+    await expect(page.locator('.title-screen')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
+
+test('瀏覽器不支援音訊時，仍可無聲遊玩', async ({ page }) => {
+  const errors = watchErrors(page);
+  await useLowQuality(page);
+  await page.addInitScript(() => Reflect.deleteProperty(window, 'AudioContext'));
+  await openTitle(page);
+  await startRace(page, TRACKS[0].name);
+  await drive(page);
+  expectOnlyAudioWarning(errors);
+});
+
+test('音效在播放途中故障時，比賽不會中斷', async ({ page }) => {
+  const errors = watchErrors(page);
+  await useLowQuality(page);
+  await openTitle(page);
+  await startRace(page, TRACKS[0].name);
+  expect(errors).toEqual([]);
+  // 每個音效都會建立聲像節點
+  await page.evaluate(() => {
+    BaseAudioContext.prototype.createStereoPanner = () => {
+      throw new Error('音訊裝置中斷');
+    };
+  });
+  await page.keyboard.press('Space', { delay: 200 });
+  await expect.poll(() => errors.length).toBeGreaterThan(0);
+  await drive(page);
+  expectOnlyAudioWarning(errors);
+});
+
+test('不支援 WebGL 2 時顯示說明與重新載入', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await page.goto('/');
+  await expect(page.locator('.fatal')).toContainText('WebGL 2');
+  await expect(page.getByRole('button', { name: '重新載入' })).toBeVisible();
+});

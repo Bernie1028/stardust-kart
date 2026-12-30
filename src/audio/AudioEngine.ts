@@ -4,7 +4,6 @@ import { SONGS } from './music/songs';
 import type { SongId } from './music/types';
 
 const LOOKAHEAD = 0.25;
-const TICK = 60;
 const FADE = 0.35;
 /** 混音基準：音效需要清楚蓋過配樂。 */
 const MUSIC_LEVEL = 0.72;
@@ -60,6 +59,9 @@ export const createRack = (context: BaseAudioContext, output: AudioNode, noise: 
   return { context, output, send, noise };
 };
 
+/** 沒有使用者操作或裝置忙碌時瀏覽器會拒絕；下次操作會再試。 */
+const ignoreRejection = (): void => undefined;
+
 /** 音訊總控：混音匯流排、音量與配樂播放。 */
 export class AudioEngine {
   readonly context: AudioContext;
@@ -92,14 +94,16 @@ export class AudioEngine {
     this.sfxBus.connect(limiter);
     this.noise = createNoiseBuffer(this.context);
     this.setVolumes(musicVolume, sfxVolume);
-    window.setInterval(() => {
-      if (this.context.state === 'running') this.sequencer?.scheduleUntil(this.context.currentTime + LOOKAHEAD);
-    }, TICK);
+  }
+
+  /** 排定接下來一小段配樂；需由外部定時呼叫，間隔要短於 LOOKAHEAD。 */
+  scheduleMusic(): void {
+    if (this.context.state === 'running') this.sequencer?.scheduleUntil(this.context.currentTime + LOOKAHEAD);
   }
 
   /** 瀏覽器規定需由使用者操作觸發；重複呼叫無害。 */
   unlock(): void {
-    if (this.context.state !== 'running') void this.context.resume();
+    if (this.context.state !== 'running') this.context.resume().catch(ignoreRejection);
   }
 
   setVolumes(music: number, sfx: number): void {
@@ -110,8 +114,8 @@ export class AudioEngine {
 
   /** 離開頁面時停止一切聲音並保留播放位置。 */
   setSuspended(suspended: boolean): void {
-    if (suspended) void this.context.suspend();
-    else void this.context.resume();
+    const change = suspended ? this.context.suspend() : this.context.resume();
+    change.catch(ignoreRejection);
   }
 
   /** 比賽暫停：比賽音效靜音、配樂轉小，介面音效照常。 */

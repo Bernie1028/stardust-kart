@@ -1,8 +1,6 @@
 import { AudioEngine } from '../audio/AudioEngine';
-import { tonicOffset } from '../audio/cues';
+import { GameAudio } from '../audio/GameAudio';
 import type { SongId } from '../audio/music/types';
-import { SFX, type SfxId } from '../audio/sfx/library';
-import { playSound } from '../audio/sfx/synth';
 import { FixedLoop } from '../core/FixedLoop';
 import { Rng } from '../core/Rng';
 import { CHARACTERS, characterById } from '../data/characters';
@@ -55,7 +53,7 @@ export class Game {
   private readonly input = new InputManager(this.mode);
   private readonly haptics = new Haptics(this.mode, () => this.input.gamepad);
   private readonly controls: TouchControls;
-  private readonly audio: AudioEngine;
+  private readonly audio: GameAudio;
   private readonly stage: Stage;
   private readonly ui: UiManager;
   private readonly icons: IconSet;
@@ -71,12 +69,12 @@ export class Game {
   /** onFatal 在遊戲無法繼續時呼叫一次，由外層顯示訊息。 */
   constructor(private readonly elements: GameElements, private readonly onFatal: () => void) {
     const { settings } = this.save.state;
-    this.audio = new AudioEngine(settings.music, settings.sfx);
+    this.audio = new GameAudio(() => new AudioEngine(settings.music, settings.sfx));
     this.input.autoAccelerate = settings.autoAccelerate;
     this.haptics.enabled = settings.haptics;
     this.icons = createIcons();
     this.stage = new Stage(elements.canvas, settings.quality);
-    this.ui = new UiManager(elements.ui, this.input, { move: () => this.sfx('uiMove'), confirm: () => this.sfx('uiConfirm'), back: () => this.sfx('uiBack') });
+    this.ui = new UiManager(elements.ui, this.input, { move: () => this.audio.play('uiMove'), confirm: () => this.audio.play('uiConfirm'), back: () => this.audio.play('uiBack') });
     this.loop = new FixedLoop({ step: (dt) => this.step(dt), render: (alpha, dt) => this.render(alpha, dt), onError: (error) => this.fail(error) });
     this.controls = new TouchControls(this.input.touch, this.icons, () => this.pause());
     this.controls.configure(settings);
@@ -184,16 +182,6 @@ export class Game {
     }
   }
 
-  private sfx(id: SfxId): void {
-    playSound(this.audio, SFX[id]);
-  }
-
-  /** 結算曲播放時的號角：壓低配樂並移到相同調性。 */
-  private fanfare(id: SfxId): void {
-    this.audio.duck(0.6, 1.6);
-    playSound(this.audio, SFX[id], { semitones: tonicOffset('results') });
-  }
-
   // ── 選單流程 ────────────────────────────────────────────
 
   private createAttract(): AttractSession {
@@ -237,7 +225,7 @@ export class Game {
     this.controls.configure(settings);
     this.haptics.enabled = settings.haptics;
     // 讓玩家立刻聽到、感受到新的設定
-    if (settings.sfx !== previous.sfx) this.sfx('coin');
+    if (settings.sfx !== previous.sfx) this.audio.play('coin');
     if (settings.haptics && !previous.haptics) this.haptics.play(SAMPLE_RUMBLE);
     if (settings.quality !== previous.quality) this.stage.setQuality(settings.quality);
   }
@@ -330,7 +318,7 @@ export class Game {
     const again = { label: '再挑戰一次', run: () => this.startGrandPrix(player.id, difficulty) };
     const harder = challenge ? [{ label: `挑戰「${challenge.name}」`, run: () => this.startGrandPrix(player.id, challenge.id) }] : [];
     const { name } = DIFFICULTIES.find((d) => d.id === difficulty)!;
-    if (cupFor(outcome.rank)) this.fanfare('trophy');
+    if (cupFor(outcome.rank)) this.audio.fanfare('trophy');
     this.show(podiumScreen(this.icons, outcome, name, [...harder, again, { label: '主選單', run: () => this.run(this.toTitle()) }]));
   }
 
@@ -438,7 +426,7 @@ export class Game {
     const previous = bestTimeOn(this.save.state, track);
     this.show(timeTrialResultScreen(result, previous, this.replayActions(track, 'normal')));
     if (previous !== undefined && previous <= result.time) return;
-    this.fanfare('newRecord');
+    this.audio.fanfare('newRecord');
     this.save.update({ bestTimes: { ...bestTimes, [track.id]: { time: result.time, version: recordVersion(track) } } });
     if (ghost) this.save.saveGhost(track.id, ghost);
   }

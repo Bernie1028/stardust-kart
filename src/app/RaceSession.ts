@@ -1,5 +1,4 @@
-import type { AudioEngine } from '../audio/AudioEngine';
-import { RaceAudio } from '../audio/RaceAudio';
+import type { GameAudio, RaceSound } from '../audio/GameAudio';
 import { RaceView } from '../render/RaceView';
 import type { Stage } from '../render/Stage';
 import type { IconSet } from '../render/IconStudio';
@@ -21,7 +20,7 @@ export type SessionStage = 'intro' | 'racing' | 'celebrating' | 'done';
 
 export interface SessionDeps {
   readonly stage: Stage;
-  readonly audio: AudioEngine;
+  readonly audio: GameAudio;
   readonly input: InputManager;
   readonly haptics: Haptics;
   readonly icons: IconSet;
@@ -51,7 +50,7 @@ export class RaceSession {
   paused = false;
   stage: SessionStage = 'intro';
   private readonly hud: Hud;
-  private readonly sound: RaceAudio;
+  private readonly sound: RaceSound;
   private readonly coach: Coach;
   private readonly assist: InputAssist;
   private readonly unbindHaptics: () => void;
@@ -67,7 +66,7 @@ export class RaceSession {
     this.hud = new Hud(this.world, deps.icons, options.bestTime);
     this.hud.root.classList.add('is-hidden');
     deps.hudHost.append(this.hud.root);
-    this.sound = new RaceAudio(deps.audio, this.world, this.world.player!);
+    this.sound = deps.audio.createRaceSound(this.world, this.world.player!);
     this.assist = new InputAssist(this.world, this.world.player!);
     this.unbindHaptics = deps.haptics.bind(this.world, this.world.player!.id);
     this.coach = new Coach(this.world, this.world.player!, options.lessons, options.onLesson);

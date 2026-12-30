@@ -16,6 +16,8 @@ const showFatal = (message: string): void => {
   reload.focus();
 };
 
+const supportsWebGl = (): boolean => document.createElement('canvas').getContext('webgl2') !== null;
+
 try {
   const game = new Game({ canvas: element<HTMLCanvasElement>('stage'), ui: element('ui'), hud: element('hud'), curtain: element('curtain') },
     () => showFatal('遊戲發生錯誤，已經停止。你的設定與紀錄都還在，重新載入後可以繼續玩。'));
@@ -25,5 +27,5 @@ try {
   if (import.meta.env.DEV) Object.assign(window, { game });
 } catch (error) {
   console.error(error);
-  showFatal('無法啟動遊戲。請確認瀏覽器支援 WebGL 2，並已開啟硬體加速。');
+  showFatal(supportsWebGl() ? '遊戲啟動時發生錯誤，請重新載入。' : '無法啟動遊戲。請確認瀏覽器支援 WebGL 2，並已開啟硬體加速。');
 }

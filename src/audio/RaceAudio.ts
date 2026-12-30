@@ -40,7 +40,7 @@ export class RaceAudio {
   private rouletteTimer = 0;
   private lastRank = 0;
 
-  constructor(private readonly audio: AudioEngine, private readonly world: RaceWorld, private readonly listener: Kart) {
+  constructor(private readonly audio: AudioEngine, private readonly world: RaceWorld, private readonly listener: Kart, private readonly guard: (action: () => void) => void) {
     this.playerEngine = new EngineVoice(audio, 1.12 - listener.mass * 0.14);
     this.opponentEngines = Array.from({ length: OPPONENT_VOICES }, (_, i) => new EngineVoice(audio, 0.92 + i * 0.09));
     this.tires = new NoiseLoop(audio, 'bandpass', 5);
@@ -149,7 +149,8 @@ export class RaceAudio {
 
   private bind(): (() => void)[] {
     const { events } = this.world;
-    const on = <T extends SimEvent['type']>(type: T, handler: (event: Extract<SimEvent, { type: T }>) => void): (() => void) => events.on(type, handler);
+    // 事件與模擬同步執行，聲音出錯不能中斷比賽
+    const on = <T extends SimEvent['type']>(type: T, handler: (event: Extract<SimEvent, { type: T }>) => void): (() => void) => events.on(type, (event) => this.guard(() => handler(event)));
     const mine = (id: number): boolean => id === this.listener.id;
     return [
       on('countdown', () => this.play('countdown')),
