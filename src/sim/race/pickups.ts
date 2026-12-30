@@ -30,7 +30,7 @@ export interface Hazard {
 }
 
 const BOX_RESPAWN = 2.5;
-const COIN_RESPAWN = 14;
+const COIN_RESPAWN = 4;
 const COIN_SPACING = 3.4;
 const PICKUP_REACH = { box: 2.3, coin: 1.9 } as const;
 const HAZARD_REACH = 2.1;

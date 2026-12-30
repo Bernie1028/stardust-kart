@@ -1,5 +1,5 @@
 /** 手感改變到會影響計時成績時加 1；所有賽道的舊紀錄與幽靈車會隨之失效。 */
-export const HANDLING_REVISION = 1;
+export const HANDLING_REVISION = 2;
 
 /** 手感參數集中地。單位：公尺、秒、弧度。調整手感只需要改這個檔案。 */
 export const TUNING = {
@@ -14,12 +14,14 @@ export const TUNING = {
   reverseSpeed: 9,
   reverseAccel: 14,
 
-  steerResponse: 9,
+  steerResponse: 14,
   turnRate: 0.98,
   /** 低速時轉向的最小速度比例，避免原地打轉。 */
   turnFullSpeed: 9,
   highSpeedTurnLoss: 0.14,
-  grip: 11,
+  /** 超過極速的部分補回多少轉向，加速時才不會衝出彎道。 */
+  overspeedTurnGain: 0.8,
+  grip: 15,
   driftGrip: 4.6,
   iceGrip: 2.6,
 
@@ -66,15 +68,16 @@ export const TUNING = {
 
   coinMax: 10,
   coinSpeed: 0.006,
-  coinsLostOnHit: 3,
+  coinsLostOnHit: 1,
+  coinsLostOnFall: 2,
 
-  spinTime: 1.15,
+  spinTime: 0.8,
   spinInvulnerable: 2,
-  spinDecay: 3.2,
+  spinDecay: 1.2,
   shrinkSpeed: 0.72,
   prismSpeed: 1.18,
   prismTime: 7,
-  cometSpeed: 1.6,
+  cometSpeed: 1.5,
   shieldTime: 10,
 
   groundSnap: 0.4,

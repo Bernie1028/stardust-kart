@@ -78,6 +78,8 @@ describe.each(TRACKS.map((t) => [t.name, t] as const))('%s 的岔路', (_name, d
   });
 });
 
+const MIN_MISSES = 3;
+
 /** 八車完整比賽：統計走完岔路的比例，以及剛過路口還留在主線的車撞牆的次數。 */
 const packStats = (def: TrackDef, aiChance: number) => {
   let entries = 0;
@@ -104,7 +106,8 @@ const packStats = (def: TrackDef, aiChance: number) => {
       });
     }
   }
-  return { rate: entries / passes, wallsPerMiss: wallHits / Math.max(1, passes - entries) };
+  // 幾乎沒有車錯過時，單一次擦牆不足以代表「一直轉向」
+  return { rate: entries / passes, wallsPerMiss: wallHits / Math.max(MIN_MISSES, passes - entries) };
 };
 
 test.each(TRACKS.map((t) => [t.name, t] as const))('%s：車群中的對手大多照自己的打算選路', (_name, def) => {

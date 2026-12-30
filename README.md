@@ -42,7 +42,8 @@ npm test                 # 全部測試，含重播比對
 npm run coverage         # 覆蓋率，core / data / sim 門檻 80%
 npm run build && npm run e2e   # 以已安裝的 Chrome 實際開啟正式版（SOFTWARE=1 可重現 CI 的軟體繪圖）
 bash tests/report.sh     # 四條賽道的平衡報表（勝率、撞牆、道具使用）
-SKILL=coral-bay npx vitest run --disable-console-intercept tests/skill.test.ts   # 各程度玩家的名次
+SKILL=coral-bay npx vitest run tests/skill.test.ts --disable-console-intercept   # 各程度玩家的名次
+BALANCE=1 npx vitest run tests/balance.test.ts --disable-console-intercept      # 手感與平衡數據
 ```
 
 刻意修改手感後，重播基準需要更新：

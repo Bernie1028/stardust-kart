@@ -13,7 +13,7 @@ const KNOWN: Readonly<Record<string, readonly [revision: number, fingerprint: st
   'ember-canyon': [2, '2ed39419a8'],
   'aurora-peak': [2, 'c00438136a'],
   'neon-skyway': [2, '12f84195df'],
-  handling: [1, 'eef5a89930'],
+  handling: [2, 'b55841f971'],
 };
 
 const fingerprint = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 10);

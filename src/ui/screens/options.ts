@@ -2,6 +2,7 @@ import type { Settings } from '../../app/SaveData';
 import { ITEMS, ITEM_IDS } from '../../data/items';
 import { QUALITY, type QualityId } from '../../render/quality';
 import type { IconSet } from '../../render/IconStudio';
+import { TUNING } from '../../sim/kart/tuning';
 import { button, h, icon, screenHead } from '../dom';
 import type { Screen } from '../UiManager';
 
@@ -28,7 +29,7 @@ const TIPS: readonly { term: string; text: string; touch?: string }[] = [
   { term: '起跑加速', text: '倒數「1」出現後，稍等一下就踩住油門。更早踩著不放會熄火。', touch: '倒數時甩尾鈕會變成「起跑」。「1」出現後稍等一下就按住它，太早按住會熄火；不按也會正常起步。' },
   { term: '跳台特技', text: '離開跳台後在空中按甩尾，落地獲得加速。' },
   { term: '尾流', text: '緊跟在對手正後方約一秒，就能獲得加速。' },
-  { term: '金幣', text: '最多 10 枚，每枚都會提高極速，被擊中會掉 3 枚。' },
+  { term: '金幣', text: `最多 ${TUNING.coinMax} 枚，每枚都會提高極速，被擊中掉 ${TUNING.coinsLostOnHit} 枚，掉出賽道掉 ${TUNING.coinsLostOnFall} 枚。` },
 ];
 
 const controlTable = (): HTMLElement => {

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { Rng } from '../src/core/Rng';
 import { ITEMS, ITEM_IDS } from '../src/data/items';
 import type { ItemId } from '../src/data/types';
-import { rollItem } from '../src/sim/items/ItemSystem';
+import { itemRow, rollItem, startRoulette } from '../src/sim/items/ItemSystem';
 import { ITEM_BEHAVIORS } from '../src/sim/items/registry';
 import type { Kart } from '../src/sim/kart/Kart';
 import type { RaceWorld } from '../src/sim/race/RaceWorld';
@@ -37,12 +37,51 @@ describe('道具抽選', () => {
 
   test('領先者抽不到逆轉道具，末位抽不到陷阱', () => {
     const rng = new Rng(1);
-    const draw = (rank: number) => new Set(Array.from({ length: 800 }, () => rollItem(rank, 8, rng)));
+    const draw = (rank: number) => new Set(Array.from({ length: 800 }, () => rollItem(rank - 1, rng)));
     const first = draw(1);
     const last = draw(8);
     (['comet', 'emp', 'prism', 'seeker'] as ItemId[]).forEach((id) => expect(first.has(id)).toBe(false));
     expect(last.has('slime')).toBe(false);
     expect(last.has('comet')).toBe(true);
+  });
+});
+
+describe('依差距抽道具', () => {
+  test('第一名永遠用領先者的權重，第二名以後不會', () => {
+    expect(itemRow(1, 8, 0)).toBe(0);
+    expect(itemRow(2, 8, 0)).toBe(1);
+  });
+
+  test('同樣墊底，被拉得越開道具越強', () => {
+    expect(itemRow(8, 8, 20)).toBeLessThan(itemRow(8, 8, 400));
+    expect(itemRow(8, 8, 400)).toBe(7);
+  });
+
+  test('名次尚可但被遠遠甩開時，會得到比同名次更多的幫助', () => {
+    expect(itemRow(3, 8, 300)).toBeGreaterThan(itemRow(3, 8, 20));
+  });
+
+  test('第一名完賽後，落後者仍拿得到逆轉道具', () => {
+    const draws = (leaderFinished: boolean): Set<ItemId | null> => {
+      const world = started();
+      world.karts.forEach((k, i) => putAt(world, k, 300 - i * 10));
+      run(world, 1 / 60, {});
+      const last = world.standings[7];
+      world.standings[0].finished = leaderFinished;
+      last.items.length = 0;
+      return new Set(Array.from({ length: 200 }, () => {
+        last.rouletteItem = null;
+        startRoulette(last, world);
+        return last.rouletteItem;
+      }));
+    };
+    expect(draws(false).has('comet')).toBe(false);
+    expect(draws(true).has('comet')).toBe(true);
+  });
+
+  test('單人與兩車比賽也落在權重表範圍內', () => {
+    expect(itemRow(1, 1, 0)).toBe(0);
+    expect(itemRow(2, 2, 9999)).toBe(7);
   });
 });
 

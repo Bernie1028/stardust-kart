@@ -54,7 +54,7 @@ const updateSteering = (kart: Kart, input: KartInput, surface: GroundSurface, co
   if (kart.driftDir !== 0) {
     rate = kart.driftDir * (T.driftBaseTurn + kart.steer * kart.driftDir * T.driftSteerRange);
   } else {
-    rate = kart.steer * T.turnRate * (1 - ratio * T.highSpeedTurnLoss) * 1.12;
+    rate = kart.steer * T.turnRate * (1 - ratio * T.highSpeedTurnLoss) * 1.12 * (1 + Math.max(0, ratio - 1) * T.overspeedTurnGain);
   }
   kart.yaw = wrapAngle(kart.yaw - rate * kart.handlingStat * authority * direction * air * dt);
 
@@ -201,7 +201,7 @@ const startRespawn = (kart: Kart, ctx: KartContext): void => {
   kart.tricked = false;
   kart.boostTime = 0;
   kart.comet = 0;
-  kart.coins = Math.max(0, coins - T.coinsLostOnHit);
+  kart.coins = Math.max(0, coins - T.coinsLostOnFall);
   kart.respawn = T.respawnTime;
   ctx.events.emit({ type: 'fall', kart: kart.id });
 };

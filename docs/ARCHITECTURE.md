@@ -102,7 +102,9 @@ core     數學、亂數、事件匯流排、固定步長迴圈
 
 **樂曲**：在 `audio/music/songs.ts` 以文字樂譜撰寫，測試會檢查小節長度與和聲。
 
-**手感**：全部集中在 `sim/kart/tuning.ts`。改完請跑 `tests/drift-reward.test.ts`（甩尾必須比不甩尾快 4% 以上）、平衡報表，並更新重播基準。
+**手感**：全部集中在 `sim/kart/tuning.ts`。改完請跑 `tests/drift-reward.test.ts`（甩尾必須比不甩尾快 4% 以上）、平衡報表，並更新重播基準。轉向反應、受擊損失、彗星超車數與金幣持有量的門檻在 `tests/balance.test.ts`，完整數據以 `BALANCE=1 npx vitest run tests/balance.test.ts --disable-console-intercept` 列出。
+
+**道具抽選**：`ItemSystem.itemRow` 依名次與「和第一名的距離」各半決定使用權重表的哪一列，第一名固定用領先列。
 
 ## 移植到 Unity 或其他引擎
 

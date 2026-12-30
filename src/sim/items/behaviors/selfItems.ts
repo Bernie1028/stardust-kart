@@ -32,7 +32,7 @@ export const prism: ItemBehavior = {
 };
 
 const COMET_BASE_TIME = 3;
-const COMET_TIME_PER_RANK = 0.42;
+const COMET_TIME_PER_RANK = 0.34;
 
 export const comet: ItemBehavior = {
   use: (kart, world) => {

@@ -90,7 +90,7 @@ describe('受擊與掉落', () => {
     kart.coins = 5;
     expect(hitKart(kart, -1, 'slime', world)).toBe(true);
     expect(kart.spinTime).toBeGreaterThan(0);
-    expect(kart.coins).toBe(2);
+    expect(kart.coins).toBe(5 - TUNING.coinsLostOnHit);
     expect(hitKart(kart, -1, 'slime', world)).toBe(false);
   });
 

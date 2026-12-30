@@ -13,7 +13,7 @@ test.runIf(process.env.SKILL)('玩家程度與名次', () => {
   const rows: string[] = [];
   for (const id of ['easy', 'normal', 'hard'] as DifficultyId[]) {
     for (const level of ['新手', '一般', '熟練'] as const) {
-      const ranks = [1, 2, 3, 4].map((seed) => {
+      const ranks = Array.from({ length: 12 }, (_, i) => i + 1).map((seed) => {
         const grid = [...CHARACTERS.filter((c) => c.id !== 'kiro'), CHARACTERS[1]];
         const world = makeWorld({ difficulty: difficulty(id), grid, playerIndex: 7, seed }, track);
         const skill = { ...difficulty(id), aiSkill: level === '熟練' ? 1 : 0.4, aiDrift: level === '新手' ? 0 : 1 };
@@ -26,7 +26,7 @@ test.runIf(process.env.SKILL)('玩家程度與名次', () => {
         }
         return world.player!.rank;
       });
-      rows.push(`${id}/${level} ${ranks.join(',')}`);
+      rows.push(`${id}/${level} 平均 ${(ranks.reduce((a, b) => a + b, 0) / ranks.length).toFixed(1)}（勝 ${ranks.filter((r) => r === 1).length}）`);
     }
   }
   console.log(`${track.name} ${rows.join('  ')}`);

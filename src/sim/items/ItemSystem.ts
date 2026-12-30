@@ -1,3 +1,4 @@
+import { clamp } from '../../core/math';
 import type { Rng } from '../../core/Rng';
 import { ITEMS, ITEM_IDS } from '../../data/items';
 import type { ItemId } from '../../data/types';
@@ -13,15 +14,31 @@ const OWNER_GRACE = 0.6;
 const VERTICAL_REACH = 2.2;
 const KART_HIT_RADIUS = 1.1;
 
-export const rollItem = (rank: number, fieldSize: number, rng: Rng): ItemId => {
+/** 落後第一名這麼遠時，視為需要最強的逆轉道具。 */
+const FULL_COMEBACK_GAP = 320;
+const LAST_ROW = 7;
+
+/**
+ * 決定使用權重表的哪一列（0 為領先、7 為最需要逆轉）。
+ * 名次與實際差距各占一半：墊底但緊跟車陣時不會拿到太強的道具，名次尚可但被拉開時會得到幫助。
+ */
+export const itemRow = (rank: number, fieldSize: number, gapToLeader: number): number => {
+  if (fieldSize <= 1 || rank <= 1) return 0;
   // 車輛較少時把名次等比放大到 8 人權重表
-  const row = fieldSize <= 1 ? 0 : Math.round(((rank - 1) / (fieldSize - 1)) * 7);
-  return rng.weighted(ITEM_IDS.map((id) => [id, ITEMS[id].weights[row]] as const));
+  const byRank = (rank - 1) / (fieldSize - 1);
+  const byGap = clamp(gapToLeader / FULL_COMEBACK_GAP, 0, 1);
+  return Math.max(1, Math.round(((byRank + byGap) / 2) * LAST_ROW));
 };
+
+export const rollItem = (row: number, rng: Rng): ItemId =>
+  rng.weighted(ITEM_IDS.map((id) => [id, ITEMS[id].weights[row]] as const));
 
 export const startRoulette = (kart: Kart, world: RaceWorld): void => {
   if (kart.rouletteItem || kart.items.length >= MAX_SLOTS) return;
-  kart.rouletteItem = rollItem(kart.rank, world.karts.length, world.rng);
+  const [leader] = world.standings;
+  // 第一名完賽後進度停在終點，距離會被低估，因此視為差距最大
+  const gap = leader.finished ? Infinity : leader.progress - kart.progress;
+  kart.rouletteItem = rollItem(itemRow(kart.rank, world.karts.length, gap), world.rng);
   kart.rouletteTime = ROULETTE_TIME;
 };
 
