@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, DataTexture, FloatType, LinearF
 import { clamp, lerp, smoothstep } from '../../core/math';
 import type { ThemeDef, ThemeId } from '../../data/types';
 import { editShader } from '../shading';
+import { applyGrain, GRAIN } from '../surface';
 import { DistantRoads } from './DistantRoads';
 import type { RoadField, RoadQuery, RoadSample } from './RoadField';
 import { TERRAIN_PROFILES, type TerrainProfile } from './terrainProfiles';
@@ -18,7 +19,7 @@ const FAR_BLEND_END = 50;
 const NO_ROAD: RoadQuery = { edge: 400, height: 4 };
 const DETAIL_SCALE = 1 / 9;
 /** 峭壁水平岩層的明暗強度。 */
-const STRATA: Readonly<Record<ThemeId, number>> = { coral: 0.25, canyon: 0.42, aurora: 0.08, neon: 0 };
+const STRATA: Readonly<Record<ThemeId, number>> = { coral: 0.25, canyon: 0.26, aurora: 0.08, neon: 0 };
 
 const cliffNormals = ShaderChunk.normal_fragment_maps.replace(
   /texture2D\( normalMap, vNormalMapUv \)/g, 'mix( texture2D( normalMap, vNormalMapUv ), texture2D( normalMap, sideUv ), steep )',
@@ -170,6 +171,7 @@ export class Terrain {
     // 以雜訊貼圖的高度通道調變顏色，打破大面積單色
     const strata = STRATA[theme.id];
     editShader(material, `terrain-${theme.id}`, (shader) => {
+      applyGrain(shader, GRAIN.ground);
       shader.vertexShader = `varying vec3 vGround; varying vec3 vGroundWorld;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n      vGround = vec3(position.y, normal.y, 0.0);\n      vGroundWorld = position;');
       shader.fragmentShader = `varying vec3 vGround; varying vec3 vGroundWorld;\n${shader.fragmentShader}`.replace(
         '#include <normal_fragment_maps>', cliffNormals,
@@ -184,8 +186,8 @@ export class Terrain {
         float detailC = texture2D(normalMap, vNormalMapUv * 0.037 + 0.3).a;
         diffuseColor.rgb *= 0.58 + detailA * 0.46 + detailB * 0.42;
         diffuseColor.rgb *= mix(vec3(0.84, 0.93, 0.9), vec3(1.14, 1.08, 0.94), smoothstep(0.35, 0.65, detailC));
-        float layer = vGround.x * 0.17 + detailB * 1.5;
-        float band = smoothstep(0.25, 0.4, fract(layer)) * smoothstep(0.95, 0.75, fract(layer));
+        float layer = vGround.x * 0.17 + detailB * 1.1 + detailC * 2.4;
+        float band = smoothstep(0.1, 0.5, fract(layer)) * smoothstep(1.0, 0.6, fract(layer));
         diffuseColor.rgb *= 1.0 + (band - 0.55) * steep * ${strata.toFixed(2)};`,
       );
     });

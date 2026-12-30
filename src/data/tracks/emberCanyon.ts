@@ -29,8 +29,8 @@ export const EMBER_CANYON: TrackDef = {
   ],
   hazards: [{ at: 4.4, span: 0.7, period: 5.5, phase: 0 }, { at: 13.3, span: 0.7, period: 6.5, phase: 0.4 }],
   theme: {
-    id: 'canyon', skyTop: '#3b4f9e', skyHorizon: '#ffb27a', skyBottom: '#c46a4a', sunColor: '#ffe0b8', sunIntensity: 3.7,
-    sunAzimuth: 300, sunElevation: 29, ambient: 0.95, cloudiness: 0.45, stars: 0.05, aurora: 0,
+    id: 'canyon', skyTop: '#3b4f9e', skyHorizon: '#ffb27a', skyBottom: '#c46a4a', sunColor: '#ffe0b8', sunIntensity: 4.6,
+    sunAzimuth: 300, sunElevation: 29, cloudiness: 0.45, stars: 0.05, aurora: 0,
     fogColor: '#eda77c', fogNear: 160, fogFar: 950,
     road: '#8c7f7e', line: '#ffe9c4', curbA: '#e8502e', curbB: '#ffe8c9', ground: '#dfa86c', groundAlt: '#c27a4a',
     cliff: '#b9603f', wall: '#8a5a3c', wallAccent: '#ffcf5c', exposure: 1.0, bloom: 0.55,

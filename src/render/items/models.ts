@@ -2,6 +2,8 @@ import { Color, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, ShaderM
 import type { ItemId, ThemeId } from '../../data/types';
 import { ball, box, capsule, cone, cylinder, GeoBuilder, lathe, torus } from '../geometry';
 import { rockGeometry } from '../scenery/common';
+import { editShader } from '../shading';
+import { withGrain } from '../surface';
 
 const glossy = (emissive = 0): MeshPhysicalMaterial =>
   new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1, emissive: new Color(1, 1, 1), emissiveIntensity: emissive });
@@ -136,6 +138,17 @@ const beachBall = (): BufferGeometry => {
 const plasmaOrb = (): BufferGeometry =>
   new GeoBuilder().add(ball(1.1, 24), '#ff5cc4').add(torus(1.45, 0.12), '#5cf2ff').add(torus(1.45, 0.12), '#5cf2ff', { rot: [Math.PI / 2, 0, 0] }).build();
 
+/** 電漿球：核心中央較暗、邊緣發亮以呈現立體感，外環維持自己的青色。 */
+const glowByVertexColor = (material: MeshStandardMaterial): void => {
+  material.roughness = 0.3;
+  editShader(material, 'plasma-orb', (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float orbEdge = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+      float orbRing = step(vColor.r, vColor.g);
+      totalEmissiveRadiance += vColor.rgb * mix(0.3 + orbEdge * orbEdge * 2.4, 1.9, orbRing);`);
+  });
+};
+
 /** 各主題的滾動障礙物。 */
 export const createHazardModel = (theme: ThemeId): Group => {
   const geometry: Record<ThemeId, () => BufferGeometry> = {
@@ -145,9 +158,9 @@ export const createHazardModel = (theme: ThemeId): Group => {
     neon: plasmaOrb,
   };
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: theme === 'coral' ? 0.35 : 0.85 });
+  if (theme === 'canyon' || theme === 'aurora') withGrain(material, 'boulder');
   if (theme === 'neon') {
-    material.emissive.set('#ff4fc0');
-    material.emissiveIntensity = 1.3;
+    glowByVertexColor(material);
   }
   const mesh = new Mesh(geometry[theme](), material);
   mesh.castShadow = true;

@@ -29,8 +29,8 @@ export const AURORA_PEAK: TrackDef = {
   ],
   hazards: [{ at: 4.5, span: 0.75, period: 5, phase: 0.2 }, { at: 16.3, span: 0.8, period: 5.5, phase: 0.6 }],
   theme: {
-    id: 'aurora', skyTop: '#0a1238', skyHorizon: '#5a74b8', skyBottom: '#2c3f78', sunColor: '#c3d6ff', sunIntensity: 2.6,
-    sunAzimuth: 130, sunElevation: 34, ambient: 1.0, cloudiness: 0.15, stars: 1, aurora: 1,
+    id: 'aurora', skyTop: '#0a1238', skyHorizon: '#5a74b8', skyBottom: '#2c3f78', sunColor: '#c3d6ff', sunIntensity: 3.3,
+    sunAzimuth: 130, sunElevation: 34, cloudiness: 0.15, stars: 1, aurora: 1,
     fogColor: '#4d64a4', fogNear: 140, fogFar: 820,
     road: '#59637c', line: '#e8f6ff', curbA: '#3f8cff', curbB: '#f4faff', ground: '#e9f1ff', groundAlt: '#c4d5f5',
     cliff: '#66749a', wall: '#dbe9ff', wallAccent: '#58e0ff', exposure: 1.1, bloom: 0.8,

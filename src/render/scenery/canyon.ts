@@ -1,6 +1,7 @@
 import { Color, MeshStandardMaterial, TorusGeometry, Vector3, type BufferAttribute, type BufferGeometry } from 'three';
 import { valueNoise } from '../../core/noise';
 import { bakeOcclusion, ball, box, capsule, cylinder, GeoBuilder, lathe } from '../geometry';
+import { withGrain } from '../surface';
 import { addBalloons, addBridgePillars, addTo, grassGeometry, rockGeometry } from './common';
 import { bushGeometry } from './foliage';
 import type { SceneryBuilder } from './index';
@@ -20,7 +21,7 @@ const cactusGeometry = (arms: number): BufferGeometry => {
   return builder.add(ball(0.16, 8), '#ff7a9a', { at: [0, 3.3, 0], scale: [1.4, 0.7, 1.4] }).build();
 };
 
-const STRATA = ['#b0603d', '#c97c50', '#d99a6a', '#b86a45', '#e6b88a', '#c4724a', '#a5583a'].map((c) => new Color(c));
+const STRATA = ['#b5684a', '#c27a55', '#cc8d68', '#b86f4f', '#d6a583', '#bf7651', '#ac6146'].map((c) => new Color(c));
 
 /** 以雜訊擾動表面並依高度塗上岩層，讓基本形狀看起來像風化的砂岩。 */
 const weather = (geometry: BufferGeometry, seed: number, amount: number, layer: number): BufferGeometry => {
@@ -61,7 +62,7 @@ const addArch = (ctx: SceneryContext, at: number): void => {
   // 內緣保留餘裕，風化擾動後仍不會侵入路面
   const builder = new GeoBuilder().add(new TorusGeometry(half + 0.6, 3, 9, 34, Math.PI), '#ffffff', { scale: [1, 1.15, 1.25] });
   for (const side of [-1, 1]) builder.add(lathe([[5.4, -6], [4.6, -2], [3.9, 1.5], [3, 3.5]], 13), '#ffffff', { at: [side * (half + 1), 0, 0] });
-  const mesh = addTo(ctx, bakeOcclusion(weather(builder.build(), at, 0.8, 1.3), -2, 8, 0.62), 0.95);
+  const mesh = addTo(ctx, bakeOcclusion(weather(builder.build(), at, 0.8, 1.3), -2, 8, 0.62), 'rock', 0.95);
   const p = new Vector3();
   main.pointAt(s, 0, p);
   mesh.position.copy(p);
@@ -73,12 +74,12 @@ const skullSign = (): BufferGeometry =>
 
 /** 夕陽峽谷：岩柱、石拱、仙人掌與熱氣球。 */
 export const buildCanyon: SceneryBuilder = (ctx) => {
-  const stone = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
+  const stone = withGrain(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }), 'rock');
   for (const seed of [1, 2, 3]) scatter(ctx, { geometry: spireGeometry(seed), material: stone, count: 26, edge: [11, 95], scale: [0.7, 2.4], sink: 1.5, maxSlope: 1.4, tilt: 0.04 });
   for (const seed of [5, 6, 7]) scatter(ctx, { geometry: rockGeometry(seed, '#b86a45', '#dda070'), material: stone, count: 95, edge: [2.5, 60], scale: [0.4, 2.6], maxSlope: 2, tilt: 0.5, sink: 0.25 });
   const sage = createWindMaterial(0.01);
   scatter(ctx, { geometry: bushGeometry(['#8f9a5a', '#a8ad6b', '#77854c'], 3), material: sage, count: 300, edge: [2, 60], scale: [0.4, 1.1], maxSlope: 0.6 });
-  const plant = createWindMaterial(0.0006);
+  const plant = createWindMaterial(0.0006, {}, 0);
   for (const arms of [1, 2, 3]) scatter(ctx, { geometry: cactusGeometry(arms), material: plant, count: 75, edge: [2.5, 55], scale: [0.7, 1.5], maxSlope: 0.5 });
   const shrub = createWindMaterial(0.25);
   scatter(ctx, { geometry: grassGeometry('#8a6a35', '#e3c06a', 18, 0.8, 5), material: shrub, count: 2600, edge: [1.4, 34], scale: [0.7, 1.7], castShadow: false, maxSlope: 0.6 });

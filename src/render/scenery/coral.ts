@@ -1,6 +1,7 @@
 import { DoubleSide, MeshStandardMaterial, Vector3 } from 'three';
 import type { BufferGeometry } from 'three';
 import { ball, box, cone, cylinder, GeoBuilder, lathe, torus } from '../geometry';
+import { withGrain } from '../surface';
 import { addBalloons, addBridgePillars, addTo, grassGeometry, rockGeometry } from './common';
 import { bushGeometry, palmGeometry } from './foliage';
 import type { SceneryBuilder } from './index';
@@ -31,7 +32,7 @@ const lighthouse = (ctx: SceneryContext): void => {
   for (let i = 0; i < 5; i++) builder.add(cylinder(2.6 - i * 0.28, 2.9 - i * 0.28, 4.4, 20), i % 2 ? '#ff5a4d' : '#ffffff', { at: [0, 8 + i * 4.4, 0] });
   builder.add(cylinder(2.3, 2.3, 0.4, 20), '#2b3550', { at: [0, 28, 0] }).add(cylinder(1.1, 1.1, 2.2, 14), '#ffe9a0', { at: [0, 29.2, 0] });
   builder.add(cone(1.7, 1.6, 14), '#ff5a4d', { at: [0, 31, 0] });
-  addTo(ctx, builder.build()).position.set(p.x, -2, p.z);
+  addTo(ctx, builder.build(), 'concrete').position.set(p.x, -2, p.z);
 };
 
 /** 海平線上的遠方島嶼，提供景深。 */
@@ -41,7 +42,7 @@ const addIslands = (ctx: SceneryContext): void => {
   for (let i = 0; i < 9; i++) {
     const angle = (i / 9) * Math.PI * 2 + ctx.rng.range(-0.2, 0.2);
     const distance = ctx.rng.range(620, 900);
-    const mesh = addTo(ctx, rockGeometry(20 + i, '#a08a6a', '#5a9a52'), 1);
+    const mesh = addTo(ctx, rockGeometry(20 + i, '#a08a6a', '#5a9a52'), 'rock', 1);
     mesh.position.set(cx + Math.cos(angle) * distance, -6, cz + Math.sin(angle) * distance);
     mesh.scale.set(ctx.rng.range(50, 120), ctx.rng.range(32, 95), ctx.rng.range(50, 110));
     mesh.castShadow = false;
@@ -66,9 +67,9 @@ export const buildCoral: SceneryBuilder = (ctx) => {
   scatter(ctx, { geometry: flowers.build(), material: createWindMaterial(0.15), count: 330, edge: [1.6, 22], height: [3, 40], scale: [0.9, 1.7], castShadow: false });
   const grass = createWindMaterial(0.35);
   scatter(ctx, { geometry: grassGeometry('#3f8f3a', '#a6dc62', 16, 0.85, 1), material: grass, count: 8000, edge: [1.2, 32], height: [3.1, 40], scale: [0.8, 1.6], castShadow: false, tilt: 0 });
-  const stone = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+  const stone = withGrain(new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'rock');
   for (const seed of [1, 2, 3]) scatter(ctx, { geometry: rockGeometry(seed, '#a89a88', '#c2b49c'), material: stone, count: 60, edge: [3, 75], scale: [0.5, 2.8], maxSlope: 2, tilt: 0.5 });
-  const cloth = new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+  const cloth = withGrain(new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), 'cloth');
   for (const color of ['#ff5a5f', '#1fb5c9', '#ffc02e']) scatter(ctx, { geometry: umbrellaGeometry(color), material: cloth, count: 32, edge: [3.5, 40], height: [0.9, 3.2], maxSlope: 0.25, scale: [1, 1.25] });
 
   addIslands(ctx);
@@ -78,7 +79,7 @@ export const buildCoral: SceneryBuilder = (ctx) => {
   const boats = Array.from({ length: 7 }, (_, i) => {
     const p = new Vector3();
     ctx.track.main.pointAt((i / 7) * ctx.track.length, (i % 2 ? 1 : -1) * ctx.rng.range(130, 200), p);
-    const mesh = addTo(ctx, boatGeometry(), 0.5);
+    const mesh = addTo(ctx, boatGeometry(), 'shell', 0.5);
     mesh.position.set(p.x, 0.1, p.z);
     mesh.rotation.y = ctx.rng.range(0, 6);
     mesh.visible = (ctx.terrain?.heightAt(p.x, p.z) ?? 0) < -2;

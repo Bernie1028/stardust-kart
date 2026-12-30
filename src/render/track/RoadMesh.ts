@@ -2,7 +2,9 @@ import { Color, Group, Mesh, MeshStandardMaterial, type Texture } from 'three';
 import type { SurfaceKind, ThemeDef } from '../../data/types';
 import type { Ribbon } from '../../sim/track/Ribbon';
 import type { Track } from '../../sim/track/Track';
+import { LOOKS } from '../look';
 import { editShader } from '../shading';
+import { applyGrain, GRAIN, withGrain } from '../surface';
 import { createRoadTexture } from '../textures';
 import { buildStrip, type Facet } from './strip';
 
@@ -55,7 +57,7 @@ export const createRoads = (track: Track, theme: ThemeDef, detail: Texture): Gro
     }
     add(shoulderStrip(ribbon, theme, isMain, inGap), shoulderMaterial(theme, detail));
     if (isMain) {
-      add(curbStrip(track, theme, inGap), new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
+      add(curbStrip(track, theme, inGap), withGrain(new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), 'concrete'));
     }
   }
   return group;
@@ -65,7 +67,7 @@ const roadMaterial = (theme: ThemeDef, kind: SurfaceKind, centerLine: boolean, d
   const style = { base: surfaceStyle(theme, kind), line: theme.line, centerLine, kind };
   const material = new MeshStandardMaterial({
     map: createRoadTexture(style), normalMap: detail,
-    roughness: kind === 'ice' ? 0.12 : theme.id === 'neon' ? 0.32 : 0.82,
+    roughness: kind === 'ice' ? 0.12 : kind === 'road' ? LOOKS[theme.id].roadRoughness : 0.9,
     metalness: kind === 'ice' ? 0.1 : theme.id === 'neon' ? 0.35 : 0,
   });
   material.normalScale.setScalar(kind === 'dirt' ? 1 : kind === 'ice' ? 0.12 : theme.id === 'neon' ? 0.1 : 0.35);
@@ -83,6 +85,7 @@ const weatherRoad = (material: MeshStandardMaterial, theme: ThemeDef, kind: Surf
   const dirt = theme.id === 'neon' || kind === 'ice' ? 0 : 0.8;
   const puddles = theme.id === 'neon' ? 0.13 : 0;
   editShader(material, `road-${theme.id}-${kind}`, (shader) => {
+    if (kind !== 'ice') applyGrain(shader, theme.id === 'neon' ? GRAIN.wetAsphalt : kind === 'dirt' ? GRAIN.ground : GRAIN.asphalt);
     shader.uniforms.uDirt = { value: new Color(theme.ground) };
     shader.fragmentShader = `uniform vec3 uDirt;\n${shader.fragmentShader}`
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -93,7 +96,12 @@ const weatherRoad = (material: MeshStandardMaterial, theme: ThemeDef, kind: Surf
         float dust = smoothstep(0.03 + wearB * 0.13, 0.0, roadSide) * ${dirt.toFixed(2)};
         diffuseColor.rgb = mix(diffuseColor.rgb, uDirt * 0.92, dust);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor + dust * 0.15 - smoothstep(0.52, 0.42, wearA) * ${puddles.toFixed(2)}, 0.08, 1.0);`);
+        // 車輪常走的位置較光滑，磨損處較粗糙
+        float tread = exp(-pow2((roadSide - 0.3) / 0.1));
+        roughnessFactor = clamp(roughnessFactor + dust * 0.3 + (wearA - 0.5) * 0.35 - tread * 0.08 - smoothstep(0.52, 0.42, wearA) * ${puddles.toFixed(2)}, 0.08, 1.0);`);
+    if (theme.id === 'neon') shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        // 護欄燈管映在濕路面邊緣的色光
+        totalEmissiveRadiance += vec3(1.0, 0.05, 0.46) * exp(-roadSide * 14.0) * (0.5 + wearA) * 0.16;`);
   });
 };
 
@@ -102,7 +110,7 @@ const shoulderMaterial = (theme: ThemeDef, detail: Texture): MeshStandardMateria
     vertexColors: true, normalMap: detail, roughness: theme.id === 'neon' ? 0.4 : 0.95, metalness: theme.id === 'neon' ? 0.4 : 0,
   });
   material.normalScale.setScalar(theme.id === 'neon' ? 0.1 : 0.6);
-  return material;
+  return withGrain(material, theme.id === 'neon' ? 'wetAsphalt' : 'ground');
 };
 
 const shoulderStrip = (ribbon: Ribbon, theme: ThemeDef, isMain: boolean, inGap: (i: number) => boolean) => {

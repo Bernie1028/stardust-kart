@@ -5,6 +5,7 @@ import type { RaceWorld } from '../../sim/race/RaceWorld';
 import type { CameraRig } from '../CameraRig';
 import { DRIFT_COLORS, type KartView } from '../kart/KartView';
 import type { Particles } from './Particles';
+import { strongerBoost } from './speedBlur';
 
 const GOLD = new Color(3, 2, 0.4);
 const WHITE = new Color(2, 2, 2);
@@ -50,6 +51,7 @@ export const bindEventEffects = ({ world, views, particles, camera, flash }: Eff
     }),
     on('driftTier', (e) => burstAt(e.kart, DRIFT_COLORS[e.tier], 12, 6)),
     on('boost', (e) => {
+      views[e.kart].boostKind = strongerBoost(views[e.kart].boostKind, e.kind);
       if (isPlayer(e.kart)) camera.shake(e.kind === 'item' || e.kind === 'start' ? 0.35 : e.kind === 'drift' ? 0.1 + driftTierOf(e.power) * 0.08 : 0.2);
       burstAt(e.kart, FIREWORK[1], 10, 7);
     }),

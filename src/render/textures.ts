@@ -20,7 +20,7 @@ const finish = (canvas: HTMLCanvasElement, srgb: boolean): CanvasTexture => {
 };
 
 /** 可無縫拼接的多層雜訊高度場。 */
-const tileableNoise = (size: number, cells: readonly number[], seed: number): Float32Array => {
+export const tileableNoise = (size: number, cells: readonly number[], seed: number): Float32Array => {
   const out = new Float32Array(size * size);
   const rng = new Rng(seed);
   let amplitude = 1;
@@ -53,7 +53,11 @@ const tileableNoise = (size: number, cells: readonly number[], seed: number): Fl
 /** RGB 為法線、A 為高度的可拼接雜訊，供路面、地形與水面共用。 */
 export const createNoiseNormalTexture = (strength: number, cells: readonly number[] = [8, 16, 32, 64, 128], seed = 3): Texture => {
   const size = 256;
-  const height = tileableNoise(size, cells, seed);
+  return heightToNormalTexture(tileableNoise(size, cells, seed), size, strength);
+};
+
+/** 由可拼接的高度場產生法線紋理：RGB 為法線、A 為高度。 */
+export const heightToNormalTexture = (height: Float32Array, size: number, strength: number): Texture => {
   const data = new Uint8Array(size * size * 4);
   const at = (x: number, y: number): number => height[((y + size) % size) * size + ((x + size) % size)];
   for (let y = 0; y < size; y++) {
@@ -87,7 +91,9 @@ export interface RoadTextureStyle {
   readonly kind: 'road' | 'dirt' | 'ice';
 }
 
-const ROAD_SIZE = 512;
+const ROAD_SIZE = 1024;
+/** 底紋雜訊以較小尺寸產生再放大，縮短載入時間；近看的顆粒由 surface.ts 提供。 */
+const ROAD_NOISE_SIZE = 512;
 
 /** 路面貼圖：u 橫跨路面寬度，v 沿行進方向每 12 公尺重複。 */
 export const createRoadTexture = (style: RoadTextureStyle, emissiveOnly = false): Texture => {
@@ -105,25 +111,32 @@ export const createRoadTexture = (style: RoadTextureStyle, emissiveOnly = false)
 };
 
 const paintSurface = (ctx: CanvasRenderingContext2D, style: RoadTextureStyle): void => {
-  const noise = tileableNoise(ROAD_SIZE, style.kind === 'road' ? [4, 128, 256, 512] : [5, 11, 40, 160], 11);
-  const image = ctx.getImageData(0, 0, ROAD_SIZE, ROAD_SIZE);
+  const size = ROAD_NOISE_SIZE;
+  const [canvas, small] = canvasOf(size, size);
+  small.fillStyle = style.base;
+  small.fillRect(0, 0, size, size);
+  const noise = tileableNoise(size, style.kind === 'road' ? [4, 128, 256, 512] : [5, 11, 40, 160], 11);
+  const image = small.getImageData(0, 0, size, size);
   const contrast = style.kind === 'road' ? 34 : 95;
   for (let i = 0; i < noise.length; i++) {
-    const u = (i % ROAD_SIZE) / ROAD_SIZE;
+    const u = (i % size) / size;
     // 車輪常走的位置略深，讓路面有使用痕跡
     const tread = style.kind === 'road' ? -9 * (Math.exp(-(((u - 0.3) / 0.09) ** 2)) + Math.exp(-(((u - 0.7) / 0.09) ** 2))) : 0;
     const delta = (noise[i] - 0.5) * contrast + tread;
     for (let c = 0; c < 3; c++) image.data[i * 4 + c] += delta;
   }
-  ctx.putImageData(image, 0, 0);
+  small.putImageData(image, 0, 0);
+  ctx.drawImage(canvas, 0, 0, ROAD_SIZE, ROAD_SIZE);
   if (style.kind !== 'ice') return;
+  ctx.save();
+  ctx.scale(ROAD_SIZE / size, ROAD_SIZE / size);
   const rng = new Rng(4);
   ctx.strokeStyle = 'rgba(255,255,255,0.45)';
   for (let i = 0; i < 26; i++) {
     ctx.lineWidth = rng.range(0.5, 2);
     ctx.beginPath();
-    let x = rng.range(0, ROAD_SIZE);
-    let y = rng.range(60, ROAD_SIZE - 60);
+    let x = rng.range(0, size);
+    let y = rng.range(60, size - 60);
     ctx.moveTo(x, y);
     for (let k = 0; k < 4; k++) {
       x += rng.range(-40, 40);
@@ -132,6 +145,7 @@ const paintSurface = (ctx: CanvasRenderingContext2D, style: RoadTextureStyle): v
     }
     ctx.stroke();
   }
+  ctx.restore();
 };
 
 /** 終點拱門與看板文字。 */

@@ -1,5 +1,6 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, MeshPhysicalMaterial, MeshStandardMaterial, Points, ShaderMaterial, Vector3 } from 'three';
 import { ball, box, cone, cylinder, GeoBuilder } from '../geometry';
+import { withGrain } from '../surface';
 import { addTo, pineGeometry, rockGeometry } from './common';
 import type { SceneryBuilder } from './index';
 import { scatter, type SceneryContext } from './scatter';
@@ -71,15 +72,15 @@ const addSnowfall = (ctx: SceneryContext): ((time: number) => void) => {
 
 /** 極光雪山：雪松、冰晶、小屋與飄雪。 */
 export const buildAurora: SceneryBuilder = (ctx) => {
-  const tree = createWindMaterial(0.0009);
+  const tree = createWindMaterial(0.0009, {}, 0.2);
   scatter(ctx, { geometry: pineGeometry('#2f6b5c', '#eef5ff'), material: tree, count: 420, edge: [3, 85], scale: [0.8, 2], maxSlope: 0.9, sink: 0.2 });
   scatter(ctx, { geometry: pineGeometry('#3a7f78', '#ffffff'), material: tree, count: 300, edge: [6, 120], scale: [1, 2.5], maxSlope: 0.9, sink: 0.2 });
-  const stone = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
+  const stone = withGrain(new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }), 'rock');
   for (const seed of [11, 12]) scatter(ctx, { geometry: rockGeometry(seed, '#6a7799', '#f2f7ff'), material: stone, count: 90, edge: [3, 70], scale: [0.5, 2.8], maxSlope: 2, tilt: 0.3 });
   const ice = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.08, metalness: 0, clearcoat: 1, emissive: new Color('#2aa8e8'), emissiveIntensity: 0.55, flatShading: true });
   scatter(ctx, { geometry: crystalGeometry(), material: ice, count: 120, edge: [2.2, 30], scale: [0.6, 1.7], tilt: 0.12, maxSlope: 1.2 });
   scatter(ctx, { geometry: snowmanGeometry(), material: new MeshStandardMaterial({ vertexColors: true }), count: 22, edge: [2.5, 9], scale: [0.8, 1.2], maxSlope: 0.35 });
-  const wood = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  const wood = withGrain(new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 'wood');
   const lit = new MeshStandardMaterial({ vertexColors: true, emissive: new Color('#ffb04d'), emissiveIntensity: 2.6 });
   for (const at of [0.7, 2.4, 6.2, 10.4, 16.1]) {
     const p = new Vector3();
@@ -91,7 +92,7 @@ export const buildAurora: SceneryBuilder = (ctx) => {
     // 門面朝向賽道
     const yaw = main.yawAt(s) + (side * Math.PI) / 2;
     for (const [geometry, material] of [[cabinGeometry(), wood], [windowGeometry(), lit]] as const) {
-      const mesh = addTo(ctx, geometry);
+      const mesh = addTo(ctx, geometry, 'wood');
       mesh.material = material;
       mesh.position.set(p.x, y, p.z);
       mesh.rotation.y = yaw;

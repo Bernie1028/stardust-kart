@@ -1,8 +1,11 @@
-import { BloomEffect, EffectComposer, EffectPass, HueSaturationEffect, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from 'postprocessing';
-import { HalfFloatType, PCFShadowMap, PerspectiveCamera, SRGBColorSpace, WebGLRenderer, type Scene } from 'three';
+import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from 'postprocessing';
+import { HalfFloatType, PCFShadowMap, PerspectiveCamera, SRGBColorSpace, WebGLRenderer, type Scene, type Vector3 } from 'three';
 import { AdaptiveResolution } from './AdaptiveResolution';
+import { AtmosphereEffect } from './fx/AtmosphereEffect';
+import { GradeEffect } from './fx/GradeEffect';
 import { SpeedEffect } from './fx/SpeedEffect';
-import { installShaderPatches } from './shading';
+import { NEUTRAL_GRADE, type Look } from './look';
+import { coverageSamples, installShaderPatches } from './shading';
 import { QUALITY, type QualityId, type QualityPreset } from './quality';
 
 installShaderPatches();
@@ -19,14 +22,22 @@ const createBloom = (intensity: number): BloomEffect => {
   return bloom;
 };
 
+/** 戶外場景的光影風格；室內展示場景不需要。 */
+export interface OutdoorLook {
+  readonly look: Look;
+  readonly sunDirection: Vector3;
+}
+
 /** 渲染器、後製管線與解析度管理。整個遊戲只建立一個，場景可替換。 */
 export class Stage {
   readonly renderer: WebGLRenderer;
   readonly camera = new PerspectiveCamera(62, 1, 0.3, 2400);
   readonly speed = new SpeedEffect();
   private composer: EffectComposer | null = null;
+  private speedPass: EffectPass | null = null;
   private scene: Scene | null = null;
   private bloomStrength = 0.6;
+  private outdoor: OutdoorLook | null = null;
   private readonly resolution = new AdaptiveResolution();
   private qualityId: QualityId;
 
@@ -52,7 +63,8 @@ export class Stage {
     this.resize();
   }
 
-  setScene(scene: Scene, exposure: number, bloom: number): void {
+  setScene(scene: Scene, exposure: number, bloom: number, outdoor: OutdoorLook | null = null): void {
+    this.outdoor = outdoor;
     this.scene = scene;
     this.renderer.toneMappingExposure = exposure;
     this.bloomStrength = bloom;
@@ -63,6 +75,7 @@ export class Stage {
   render(dt: number): void {
     if (!this.composer) return;
     this.renderer.info.reset();
+    if (this.speedPass) this.speedPass.enabled = this.speed.active;
     this.composer.render(dt);
     if (this.resolution.update(dt)) this.resize();
   }
@@ -80,16 +93,25 @@ export class Stage {
   private rebuild(): void {
     if (!this.scene) return;
     this.composer?.dispose();
-    const { quality } = this;
+    const { quality, outdoor } = this;
     this.composer = new EffectComposer(this.renderer, { frameBufferType: HalfFloatType, multisampling: quality.msaa });
+    // 只有繪製場景需要多重取樣；第一個全螢幕效果寫入單一取樣的緩衝區，省下一次解析（加速時的第二個效果仍會寫回原緩衝區）
+    this.composer.outputBuffer.samples = 0;
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    if (quality.radialBlur) this.composer.addPass(new EffectPass(this.camera, this.speed));
+    if (outdoor && quality.airSamples > 0) {
+      this.composer.addPass(new EffectPass(this.camera, new AtmosphereEffect(this.camera, outdoor.sunDirection, outdoor.look, quality.airSamples)));
+    }
+    coverageSamples.value = Math.max(1, quality.msaa);
+    this.speed.setBlurSamples(quality.blurSamples);
+    this.speedPass = quality.blurSamples > 0 ? new EffectPass(this.camera, this.speed) : null;
+    if (this.speedPass) this.composer.addPass(this.speedPass);
     this.composer.addPass(new EffectPass(
       this.camera,
+      ...(quality.blurSamples > 0 ? [] : [this.speed]),
       createBloom(this.bloomStrength),
       new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL }),
-      new HueSaturationEffect({ saturation: 0.1 }),
-      new VignetteEffect({ offset: 0.25, darkness: 0.34 }),
+      new GradeEffect(outdoor?.look.grade ?? NEUTRAL_GRADE),
+      new VignetteEffect({ offset: 0.25, darkness: 0.3 }),
     ));
   }
 }

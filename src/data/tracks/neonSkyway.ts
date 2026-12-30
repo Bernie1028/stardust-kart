@@ -31,10 +31,10 @@ export const NEON_SKYWAY: TrackDef = {
   ],
   hazards: [{ at: 3.5, span: 0.7, period: 4.5, phase: 0 }, { at: 7.8, span: 0.7, period: 5, phase: 0.5 }],
   theme: {
-    id: 'neon', skyTop: '#070318', skyHorizon: '#6a3a9c', skyBottom: '#1a0a38', sunColor: '#dcd2ff', sunIntensity: 2.9,
-    sunAzimuth: 40, sunElevation: 48, ambient: 2.1, cloudiness: 0.2, stars: 0.8, aurora: 0,
-    fogColor: '#2b1052', fogNear: 160, fogFar: 900,
-    road: '#55527a', line: '#5cf2ff', curbA: '#ff2fa8', curbB: '#33e6ff', ground: '#1c1836', groundAlt: '#2a2150',
+    id: 'neon', skyTop: '#070318', skyHorizon: '#66309a', skyBottom: '#1a0a38', sunColor: '#dcd2ff', sunIntensity: 2.9,
+    sunAzimuth: 40, sunElevation: 48, cloudiness: 0.2, stars: 0.8, aurora: 0,
+    fogColor: '#2e1258', fogNear: 120, fogFar: 900,
+    road: '#625f8a', line: '#5cf2ff', curbA: '#ff2fa8', curbB: '#33e6ff', ground: '#1c1836', groundAlt: '#2a2150',
     cliff: '#231c44', wall: '#2f2a55', wallAccent: '#ff3fb4', exposure: 1.1, bloom: 1.1,
   },
 };

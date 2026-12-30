@@ -1,11 +1,10 @@
 import { Color, DirectionalLight, Fog, HemisphereLight, type Scene, type Vector3 } from 'three';
 import type { ThemeDef } from '../../data/types';
+import type { Look } from '../look';
 import type { QualityPreset } from '../quality';
 import { sunDirection } from './Sky';
 
 const SHADOW_RANGE = 58;
-/** 補光顏色由地平線色往天頂色偏移的比例。 */
-const SKY_FILL = 0.35;
 const SUN_DISTANCE = 150;
 
 /** 主光、環境光與霧。陰影範圍跟著焦點移動，維持近處陰影清晰。 */
@@ -14,7 +13,7 @@ export class Lighting {
   private readonly direction: Vector3;
   private readonly texelSize: number;
 
-  constructor(scene: Scene, theme: ThemeDef, quality: QualityPreset) {
+  constructor(scene: Scene, theme: ThemeDef, look: Look, quality: QualityPreset) {
     this.direction = sunDirection(theme);
     this.sun = new DirectionalLight(new Color(theme.sunColor), theme.sunIntensity);
     this.sun.castShadow = true;
@@ -29,11 +28,10 @@ export class Lighting {
     this.sun.shadow.radius = 2.5;
     this.texelSize = (SHADOW_RANGE * 2) / quality.shadowMap;
     scene.add(this.sun, this.sun.target);
-    // 陰影處以天空冷色補光，與暖色陽光形成對比
-    const fill = new Color(theme.skyHorizon).lerp(new Color(theme.skyTop), SKY_FILL);
-    scene.add(new HemisphereLight(fill, new Color(theme.ground), theme.ambient * 1.05));
+    // 陰影處以冷色補光，與暖色主光形成對比
+    scene.add(new HemisphereLight(look.fill, look.bounce, look.fillIntensity));
     scene.fog = new Fog(new Color(theme.fogColor), theme.fogNear, theme.fogFar);
-    scene.environmentIntensity = theme.ambient * 0.75;
+    scene.environmentIntensity = look.reflection;
   }
 
   /** 將陰影中心對齊到貼圖格，避免移動時邊緣閃爍。 */

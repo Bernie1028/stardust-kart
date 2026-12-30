@@ -1,27 +1,33 @@
 import { Color, Group, Scene, type Texture, type WebGLRenderTarget } from 'three';
 import { Rng } from '../core/Rng';
 import { damp } from '../core/math';
-import { TUNING } from '../sim/kart/tuning';
 import type { RaceWorld } from '../sim/race/RaceWorld';
 import { CameraRig } from './CameraRig';
 import { Lighting } from './environment/Lighting';
 import { RoadField } from './environment/RoadField';
-import { Sky } from './environment/Sky';
+import { Sky, sunDirection } from './environment/Sky';
 import { Terrain } from './environment/Terrain';
 import { Water } from './environment/Water';
 import { bindEventEffects } from './fx/EventEffects';
 import { Particles } from './fx/Particles';
 import { SkidMarks } from './fx/SkidMarks';
+import { speedBlur } from './fx/speedBlur';
 import { disposeTree } from './geometry';
 import { ItemViews } from './items/ItemViews';
 import { KartView } from './kart/KartView';
+import { occlusionOpacity } from './kart/occlusion';
 import { SCENERY, type SceneryUpdate } from './scenery';
 import { windTime } from './scenery/wind';
+import { LOOKS } from './look';
 import type { Stage } from './Stage';
 import { createNoiseNormalTexture } from './textures';
 import { createBarriers } from './track/Barriers';
 import { createRoads } from './track/RoadMesh';
 import { TrackProps } from './track/TrackProps';
+
+/** 速度模糊出現與消退的快慢。 */
+const BLUR_ATTACK = 8;
+const BLUR_RELEASE = 3.5;
 
 /** 一場比賽的完整畫面。只讀取 RaceWorld，不會修改任何模擬狀態。 */
 export class RaceView {
@@ -49,11 +55,12 @@ export class RaceView {
     const { track } = world;
     const { theme } = track.def;
     const { quality } = stage;
+    const look = LOOKS[theme.id];
     this.noise = createNoiseNormalTexture(5);
     this.sky = new Sky(theme);
-    this.environment = this.sky.bakeEnvironment(stage.renderer);
+    this.environment = this.sky.bakeEnvironment(stage.renderer, look);
     this.scene.environment = this.environment.texture;
-    this.lighting = new Lighting(this.scene, theme, quality);
+    this.lighting = new Lighting(this.scene, theme, look, quality);
 
     const field = new RoadField(track);
     const terrain = theme.id === 'neon' ? null : new Terrain(theme, field, this.noise);
@@ -73,6 +80,7 @@ export class RaceView {
     const dust = new Color(theme.ground).lerp(new Color('#ffffff'), 0.15);
     this.karts.forEach((view) => {
       view.dustColor = dust;
+      view.model.rim = look.rim;
     });
     this.items = new ItemViews(world, this.scene, theme, this.particles);
     this.cameraRig = new CameraRig(stage.camera, track);
@@ -83,7 +91,7 @@ export class RaceView {
         this.flash = amount;
       },
     });
-    stage.setScene(this.scene, theme.exposure, theme.bloom);
+    stage.setScene(this.scene, theme.exposure, theme.bloom, { look, sunDirection: sunDirection(theme) });
   }
 
   /** dt 為 0 時畫面靜止（暫停）。 */
@@ -103,15 +111,25 @@ export class RaceView {
     this.cameraRig.update(view.kart, view, alpha, dt);
     const p = view.root.position;
     this.lighting.focus(p.x + Math.sin(view.yaw) * 22, p.y, p.z + Math.cos(view.yaw) * 22);
+    this.fadeBlockers(view, dt);
     this.updateScreenEffects(dt);
   }
 
-  private updateScreenEffects(dt: number): void {
-    const { kart } = this.karts[this.focus];
+  /** 追尾鏡頭與玩家之間的對手淡出，避免擋住前方。 */
+  private fadeBlockers(focused: KartView, dt: number): void {
     const chasing = this.cameraRig.mode === 'chase';
-    const boosting = kart.boostTime > 0 || kart.comet > 0;
-    const target = chasing && !this.cameraRig.lookBack ? (boosting ? 1 : Math.max(0, kart.speed / TUNING.topSpeed - 0.92) * 0.8) : 0;
-    this.speedStrength = damp(this.speedStrength, target, boosting ? 8 : 3.5, dt);
+    const camera = this.stage.camera.position;
+    for (const view of this.karts) {
+      const visible = !chasing || view === focused;
+      view.fadeTo(visible ? 1 : occlusionOpacity(camera, focused.root.position, view.root.position), dt);
+    }
+  }
+
+  private updateScreenEffects(dt: number): void {
+    const { kart, boostKind } = this.karts[this.focus];
+    const active = this.cameraRig.mode === 'chase' && !this.cameraRig.lookBack;
+    const kind = kart.comet > 0 ? 'item' : boostKind;
+    this.speedStrength = damp(this.speedStrength, active ? speedBlur(kind, kart.speed) : 0, kind ? BLUR_ATTACK : BLUR_RELEASE, dt);
     this.flash = damp(this.flash, 0, 6, dt);
     this.stage.speed.strength = this.speedStrength;
     this.stage.speed.flash = this.flash;

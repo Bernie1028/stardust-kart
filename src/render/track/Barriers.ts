@@ -2,6 +2,8 @@ import { Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial } from 'thr
 import type { ThemeDef } from '../../data/types';
 import type { Ribbon } from '../../sim/track/Ribbon';
 import type { Track } from '../../sim/track/Track';
+import { glowing, NEON } from '../glow';
+import { withGrain } from '../surface';
 import { buildStrip, type Facet } from './strip';
 
 const HEIGHT = 0.85;
@@ -11,6 +13,9 @@ const FOOT = 0.2;
 const CAP = 0.13;
 const STRIPE_SAMPLES = 3;
 const GLOW = 1.9;
+/** 霓虹賽道：紅色只用在會掉落的邊緣，岔路護欄用薄荷綠標示入口。 */
+const DANGER = '#ff3b30';
+const BRANCH_LINE = '#4dffb0';
 
 /** 護欄與危險邊緣的發光線。與其他路面重疊的部分會自動開口。 */
 export const createBarriers = (track: Track, theme: ThemeDef): Group => {
@@ -34,26 +39,34 @@ export const createBarriers = (track: Track, theme: ThemeDef): Group => {
         },
       });
       if (walls) {
-        const mesh = new Mesh(walls, new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: glows ? 0.3 : 0 }));
+        const mesh = new Mesh(walls, withGrain(new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: glows ? 0.3 : 0 }), 'concrete'));
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         group.add(mesh);
       }
 
-      const lines = buildStrip({
-        ribbon,
-        section: (i) => {
-          if (!visible[i] || (!glows && !open[i])) return null;
-          const inner = edgeOf(i) - (open[i] ? 0.35 : -THICKNESS * 0.25);
-          const dy = open[i] ? -0.02 : HEIGHT + 0.03;
-          const outer = inner + (open[i] ? 0.35 : THICKNESS * 0.5);
-          return [{ a: { lateral: side < 0 ? -outer : inner, dy }, b: { lateral: side < 0 ? -inner : outer, dy } }];
-        },
-      });
-      if (lines) group.add(new Mesh(lines, new MeshBasicMaterial({ color: accent.clone().multiplyScalar(GLOW) })));
+      for (const atDrop of glows ? [true, false] : [true]) {
+        const lines = buildStrip({
+          ribbon,
+          section: (i) => {
+            if (!visible[i] || Boolean(open[i]) !== atDrop) return null;
+            const inner = edgeOf(i) - (atDrop ? 0.35 : -THICKNESS * 0.25);
+            const dy = atDrop ? -0.02 : HEIGHT + 0.03;
+            const outer = inner + (atDrop ? 0.35 : THICKNESS * 0.5);
+            return [{ a: { lateral: side < 0 ? -outer : inner, dy }, b: { lateral: side < 0 ? -inner : outer, dy } }];
+          },
+        });
+        if (lines) group.add(new Mesh(lines, new MeshBasicMaterial({ color: lineColor(theme, atDrop, ribbon === track.main) })));
+      }
     }
   }
   return group;
+};
+
+const lineColor = (theme: ThemeDef, atDrop: boolean, isMain: boolean): Color => {
+  if (theme.id !== 'neon') return new Color(theme.wallAccent).multiplyScalar(GLOW);
+  if (atDrop) return glowing(DANGER, NEON.warning);
+  return glowing(isMain ? theme.wallAccent : BRANCH_LINE, NEON.barrier);
 };
 
 const wallFacets = (side: 1 | -1, edge: number, color: Color, top: Color): Facet[] => {

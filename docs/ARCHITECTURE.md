@@ -82,8 +82,14 @@ core     數學、亂數、事件匯流排、固定步長迴圈
 
 ## 光影
 
-- `render/shading.ts` 是修改 Three.js 內建著色器的唯一入口：限制最高亮度、讓霧氣朝太陽染色、加上邊緣光。升級 Three.js 時先檢查這個檔案。
+- `render/shading.ts` 是修改 Three.js 內建著色器的唯一入口：限制最高亮度、讓霧氣朝太陽染色、車輛輪廓光與淡出。升級 Three.js 時先檢查這個檔案。
+- 每條賽道的光影風格（輪廓光、補光、反射、光束、調色）集中在 `render/look.ts`，與玩法和計時紀錄無關。天空、霧與主光顏色仍在 `data/tracks` 的 `theme`。
+- 後製順序由 `render/Stage.ts` 組成：場景 → `AtmosphereEffect`（光束與遠景柔焦，依深度避開近處）→ `SpeedEffect`（只在加速或閃光時執行）→ 泛光、色調映射、`GradeEffect` 調色。各畫質的取樣數在 `render/quality.ts`；低畫質沒有光束、柔焦與速度模糊，但保留速度線和閃光。
+- 擋在鏡頭與玩家之間的對手由 `render/kart/occlusion.ts` 決定淡出程度，以多重取樣覆蓋率呈現，不需要透明排序。
+- 表面細節集中在 `render/surface.ts`：毛流、織紋、皮革、岩石、木紋等法線紋理由 `render/relief.ts` 以程式產生（可重複排列，每種只產生一次），再依面的朝向投影，不需要貼圖座標。`GRAIN` 表定義每種表面使用的紋理、大小與凹凸；角色頭部的表面由 `KartModel` 的 `SKIN` 對應表決定；一般材質用 `withGrain`，已有自訂著色器的材質在其中呼叫 `applyGrain`。
+- 速度模糊依加速種類分強弱，數值在 `render/fx/speedBlur.ts`。
 - 縫隙陰影以 `bakeOcclusion` 直接烘進頂點色，不增加執行成本；車底另有 `ContactShadow`。
+- 霓虹賽道的發光物以「亮度」設定（`render/glow.ts` 的 `glowing`），粉紅、紫色才會和青色一樣產生泛光；不要改用調低全域泛光門檻，否則車身也會發亮。紅色只用在會掉落的邊緣。
 - 自訂著色器使用 `pow` 時，底數必須先以 `max(…, 0.0)` 保護。負數會產生無效像素，再被泛光擴散成整片色塊。
 
 ## 擴充

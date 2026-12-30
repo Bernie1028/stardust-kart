@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, DodecahedronGeometry, Mesh, Mes
 import { valueNoise } from '../../core/noise';
 import { Rng } from '../../core/Rng';
 import { bakeOcclusion, cone, cylinder, GeoBuilder, lathe } from '../geometry';
+import { withGrain, type GrainKind } from '../surface';
 import type { SceneryContext } from './scatter';
 
 /** 不規則岩石；每個 seed 形狀不同。 */
@@ -103,7 +104,7 @@ export const addBridgePillars = (ctx: SceneryContext, color: string, bottom: num
     }
   }
   if (builder.isEmpty) return;
-  const mesh = new Mesh(builder.build(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+  const mesh = new Mesh(builder.build(), withGrain(new MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), 'concrete'));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   ctx.group.add(mesh);
@@ -119,8 +120,8 @@ export const pineGeometry = (leaf: string, snow: string | null): BufferGeometry 
   return bakeOcclusion(builder.build(), 0, 5.5, 0.55);
 };
 
-export const addTo = (ctx: SceneryContext, geometry: BufferGeometry, roughness = 0.7): Mesh => {
-  const mesh = new Mesh(geometry, new MeshStandardMaterial({ vertexColors: true, roughness }));
+export const addTo = (ctx: SceneryContext, geometry: BufferGeometry, grain: GrainKind, roughness = 0.7): Mesh => {
+  const mesh = new Mesh(geometry, withGrain(new MeshStandardMaterial({ vertexColors: true, roughness }), grain));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   ctx.group.add(mesh);

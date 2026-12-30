@@ -86,7 +86,6 @@ export interface ThemeDef {
   /** 太陽方向：方位角與仰角（度）。 */
   readonly sunAzimuth: number;
   readonly sunElevation: number;
-  readonly ambient: number;
   readonly cloudiness: number;
   readonly stars: number;
   readonly aurora: number;

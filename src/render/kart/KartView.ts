@@ -1,5 +1,6 @@
 import { AdditiveBlending, Color, ConeGeometry, DoubleSide, Group, Mesh, ShaderMaterial, SphereGeometry, type Scene } from 'three';
 import { clamp, damp, lerp, lerpAngle, wrapAngle } from '../../core/math';
+import type { BoostKind } from '../../sim/events';
 import type { Kart } from '../../sim/kart/Kart';
 import { TUNING } from '../../sim/kart/tuning';
 import type { Particles } from '../fx/Particles';
@@ -40,6 +41,7 @@ const shieldMaterial = (): ShaderMaterial => new ShaderMaterial({
 });
 
 const TRAIL_FILL = 3;
+const FADE_RATE = 12;
 
 const flameGeometry = new ConeGeometry(0.17, 1, 12, 1, true).translate(0, 0.5, 0).rotateX(-Math.PI / 2);
 const bubbleGeometry = new SphereGeometry(1.75, 32, 20);
@@ -63,6 +65,9 @@ export class KartView {
   private wheelAngle = 0;
   private trickSpin = 0;
   private emitTimer = 0;
+  private opacity = 1;
+  /** 目前生效中的加速種類，決定畫面效果強弱。 */
+  boostKind: BoostKind | null = null;
   private wasDrifting = false;
 
   constructor(readonly kart: Kart, private readonly scene: Scene, private readonly particles: Particles, private readonly skids: SkidMarks) {
@@ -89,8 +94,15 @@ export class KartView {
     this.squash = Math.max(this.squash, amount);
   }
 
+  /** 擋住玩家視線時逐漸淡出，target 為 1 時恢復。 */
+  fadeTo(target: number, dt: number): void {
+    this.opacity = damp(this.opacity, target, FADE_RATE, dt);
+    this.model.opacity = this.opacity;
+  }
+
   update(alpha: number, dt: number, time: number): void {
     const { kart } = this;
+    if (kart.boostTime <= 0) this.boostKind = null;
     const { body, driver, head, scarf, wheels } = this.model;
     this.root.position.set(lerp(kart.prevX, kart.x, alpha), lerp(kart.prevY, kart.y, alpha), lerp(kart.prevZ, kart.z, alpha));
     const previousYaw = this.yaw;
@@ -140,13 +152,13 @@ export class KartView {
     for (const flame of this.flames) {
       flame.visible = this.flamePower > 0.03;
       flame.scale.set(1, 1, this.flamePower * (1.25 + Math.sin(time * 50) * 0.18));
-      flame.material.uniforms.uPower.value = this.flamePower;
+      flame.material.uniforms.uPower.value = this.flamePower * this.opacity;
       flame.material.uniforms.uTime.value = time;
     }
     this.bubble.visible = kart.shield > 0;
     if (kart.shield > 0) {
       this.bubble.material.uniforms.uTime.value = time;
-      this.bubble.material.uniforms.uFade.value = kart.shield < 2 ? 0.55 + 0.45 * Math.sin(time * 14) : 1;
+      this.bubble.material.uniforms.uFade.value = (kart.shield < 2 ? 0.55 + 0.45 * Math.sin(time * 14) : 1) * this.opacity;
       this.bubble.scale.setScalar(1 + Math.sin(time * 5) * 0.03);
     }
     if (kart.prism > 0) this.model.setAura(this.aura.setHSL((time * 1.4) % 1, 1, 0.5), kart.prism < 1.5 ? 0.25 + 0.35 * Math.abs(Math.sin(time * 10)) : 0.75);
@@ -159,7 +171,8 @@ export class KartView {
     let budget = 3;
     while (this.emitTimer >= interval && budget-- > 0) {
       this.emitTimer -= interval;
-      this.emitParticles();
+      // 淡出中的車同步減少尾焰與煙霧，否則特效仍會擋住視線
+      if (Math.random() <= this.opacity) this.emitParticles();
     }
     if (budget < 0) this.emitTimer = 0;
   }

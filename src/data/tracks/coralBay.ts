@@ -28,8 +28,8 @@ export const CORAL_BAY: TrackDef = {
   ],
   hazards: [{ at: 12.5, span: 0.75, period: 6, phase: 0 }],
   theme: {
-    id: 'coral', skyTop: '#1673d8', skyHorizon: '#a9e2f7', skyBottom: '#4fb9d9', sunColor: '#fff0d0', sunIntensity: 3.6,
-    sunAzimuth: 215, sunElevation: 46, ambient: 0.75, cloudiness: 0.5, stars: 0, aurora: 0,
+    id: 'coral', skyTop: '#1673d8', skyHorizon: '#a9e2f7', skyBottom: '#4fb9d9', sunColor: '#ffebc4', sunIntensity: 4.0,
+    sunAzimuth: 215, sunElevation: 46, cloudiness: 0.5, stars: 0, aurora: 0,
     fogColor: '#b5e3f2', fogNear: 220, fogFar: 1100,
     road: '#5d6470', line: '#ffffff', curbA: '#ff5a4d', curbB: '#fff7ec', ground: '#f0d9a2', groundAlt: '#5fb54a',
     cliff: '#c49a6c', wall: '#fff6e4', wallAccent: '#17b3c1', exposure: 1.0, bloom: 0.5,

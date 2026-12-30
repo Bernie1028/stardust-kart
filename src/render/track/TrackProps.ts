@@ -8,6 +8,8 @@ import type { Ribbon } from '../../sim/track/Ribbon';
 import { PAD_HALF_LENGTH, PAD_HALF_WIDTH, type Ramp, type Track } from '../../sim/track/Track';
 import { box, capsule, ball, cylinder, GeoBuilder } from '../geometry';
 import { createBannerTexture, createChevronTexture } from '../textures';
+import { glowing, NEON } from '../glow';
+import { withGrain } from '../surface';
 
 const SIGN_CURVATURE = 0.021;
 const SIGN_SPACING = 7;
@@ -62,7 +64,7 @@ export class TrackProps {
     texture.magFilter = NearestFilter;
     texture.colorSpace = SRGBColorSpace;
     const { main } = this.track;
-    const mesh = new Mesh(patchGeometry(main, -1.2, 4, 0, main.hw[0], () => 0.05), new MeshStandardMaterial({ map: texture, roughness: 0.7 }));
+    const mesh = new Mesh(patchGeometry(main, -1.2, 4, 0, main.hw[0], () => 0.05), withGrain(new MeshStandardMaterial({ map: texture, roughness: 0.7 }), 'asphalt'));
     mesh.receiveShadow = true;
     this.group.add(mesh);
   }
@@ -79,7 +81,7 @@ export class TrackProps {
     }
     frame.add(box(half * 2, 0.35, 0.9, 0.1), accent, { at: [0, 8.35, 0] }).add(box(half * 2, 0.35, 0.9, 0.1), accent, { at: [0, 5.9, 0] });
     const gate = new Group();
-    const structure = new Mesh(frame.build(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.4 }));
+    const structure = new Mesh(frame.build(), withGrain(new MeshStandardMaterial({ vertexColors: true, roughness: 0.4 }), 'concrete'));
     structure.castShadow = true;
     const banner = createBannerTexture('STARDUST  KART', '#23264a', '#ffd84d');
     const material = new MeshStandardMaterial({ map: banner, emissiveMap: banner, emissive: new Color(1, 1, 1), emissiveIntensity: 0.45, roughness: 0.6 });
@@ -112,7 +114,7 @@ export class TrackProps {
       }
     }
     const texture = createChevronTexture('#1d2138', this.theme.id === 'neon' ? '#5cf2ff' : '#ffd23e');
-    const material = new MeshStandardMaterial({ map: texture, emissiveMap: texture, emissive: new Color(1, 1, 1), emissiveIntensity: this.theme.id === 'neon' ? 1.6 : 0.5, side: DoubleSide });
+    const material = new MeshStandardMaterial({ map: texture, emissiveMap: texture, emissive: new Color(1, 1, 1), emissiveIntensity: this.theme.id === 'neon' ? 2 : 0.5, side: DoubleSide });
     for (const [name, list] of Object.entries(transforms)) {
       if (list.length === 0) continue;
       const geometry = new PlaneGeometry(3.4, 1.7);
@@ -143,7 +145,7 @@ export class TrackProps {
     for (const x of [-width / 2, 0, width / 2]) stand.add(cylinder(0.12, 0.12, 8), '#f4f6fb', { at: [x, 3.4, FAN_ROWS * 1.5] });
     stand.add(box(width + 1.5, 0.2, 8, 0.08), this.theme.curbA, { at: [0, 7.3, 2.6], rot: [0.12, 0, 0] });
     stand.add(box(width + 2, 6, 7.5, 0.1), this.theme.cliff, { at: [0, -3.4, 2.6] });
-    const structure = new Mesh(stand.build(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }));
+    const structure = new Mesh(stand.build(), withGrain(new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), 'concrete'));
     structure.castShadow = true;
     structure.receiveShadow = true;
     // 局部 -z 面向賽道
@@ -171,14 +173,14 @@ export class TrackProps {
   /** 斷橋兩端的發光邊緣，提醒玩家準備起跳。 */
   private addGapEdges(): void {
     const { main } = this.track;
-    const material = new MeshBasicMaterial({ color: new Color(this.theme.wallAccent).multiplyScalar(2.2) });
     for (let i = 0; i < main.count; i++) {
       const here = this.track.isGapAt(i * main.step);
       const next = this.track.isGapAt(((i + 1) % main.count) * main.step);
       if (here === next) continue;
       const at = here ? i + 1 : i;
+      const color = this.theme.id === 'neon' ? glowing(here ? this.theme.line : '#ff3b30', NEON.warning) : new Color(this.theme.wallAccent).multiplyScalar(2.2);
       const width = (main.hw[at] + main.shoulder) * 2;
-      const edge = new Mesh(new BoxGeometry(width, 0.5, 0.35), material);
+      const edge = new Mesh(new BoxGeometry(width, 0.5, 0.35), new MeshBasicMaterial({ color }));
       edge.position.set(main.px[at], main.py[at] - 0.28, main.pz[at]);
       edge.rotation.y = Math.atan2(main.tx[at], main.tz[at]);
       this.group.add(edge);

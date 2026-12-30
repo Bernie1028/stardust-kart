@@ -1,5 +1,6 @@
 import { BackSide, Color, Mesh, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Vector3, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import type { ThemeDef } from '../../data/types';
+import type { Look } from '../look';
 
 const VERTEX = /* glsl */ `
 varying vec3 vDir;
@@ -11,7 +12,7 @@ void main() {
 
 const FRAGMENT = /* glsl */ `
 uniform vec3 uTop, uHorizon, uBottom, uSunColor, uSunDir;
-uniform float uTime, uClouds, uStars, uAurora;
+uniform float uTime, uClouds, uStars, uAurora, uCity;
 varying vec3 vDir;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -68,6 +69,13 @@ void main() {
       color = mix(color, cloud, density * 0.94 * smoothstep(0.02, 0.16, h));
     }
   }
+  if (uCity > 0.0) {
+    // 只用於反射：地平線附近的樓群燈光，讓車身與濕路面映出城市色彩
+    float column = floor(atan(dir.x, dir.z) * 7.0);
+    float tower = hash(vec2(column, 3.0));
+    vec3 lamp = mix(vec3(0.15, 0.85, 1.0), mix(vec3(1.0, 0.2, 0.65), vec3(1.0, 0.72, 0.3), step(0.66, tower)), step(0.4, tower));
+    color += lamp * uCity * smoothstep(-0.12, 0.02, h) * smoothstep(0.16 + tower * 0.4, 0.04, h) * (0.35 + tower * 0.75);
+  }
   gl_FragColor = vec4(color, 1.0);
 }`;
 
@@ -88,7 +96,7 @@ export class Sky {
         uTop: { value: new Color(theme.skyTop) }, uHorizon: { value: new Color(theme.skyHorizon) },
         uBottom: { value: new Color(theme.skyBottom) }, uSunColor: { value: new Color(theme.sunColor) },
         uSunDir: { value: sunDirection(theme) }, uTime: { value: 0 },
-        uClouds: { value: theme.cloudiness }, uStars: { value: theme.stars }, uAurora: { value: theme.aurora },
+        uClouds: { value: theme.cloudiness }, uStars: { value: theme.stars }, uAurora: { value: theme.aurora }, uCity: { value: 0 },
       },
     });
     this.mesh = new Mesh(new SphereGeometry(1, 32, 24), material);
@@ -101,13 +109,19 @@ export class Sky {
     this.mesh.material.uniforms.uTime.value = time;
   }
 
-  /** 把天空烘焙成環境貼圖，讓金屬與烤漆有真實反射。 */
-  bakeEnvironment(renderer: WebGLRenderer): WebGLRenderTarget {
+  /** 把天空、地面色與城市燈光烘焙成環境貼圖，讓金屬與烤漆有真實反射。 */
+  bakeEnvironment(renderer: WebGLRenderer, look: Look): WebGLRenderTarget {
     const generator = new PMREMGenerator(renderer);
     const scene = new Scene();
-    scene.add(this.mesh.clone());
+    const material = this.mesh.material.clone();
+    material.uniforms.uBottom.value = look.reflectedGround;
+    material.uniforms.uCity.value = look.cityGlow;
+    const dome = new Mesh(this.mesh.geometry, material);
+    dome.frustumCulled = false;
+    scene.add(dome);
     const target = generator.fromScene(scene, 0, 0.1, 100);
     generator.dispose();
+    material.dispose();
     return target;
   }
 }
