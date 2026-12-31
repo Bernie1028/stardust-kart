@@ -1,8 +1,8 @@
 import type { TrackDef } from '../types';
 
-/** 終盤賽道：高空無護欄路段與斷橋飛躍，錯誤會直接掉落。 */
+/** 終盤賽道：起跑後的 360 度翻滾跑道、高空無護欄路段與斷橋飛躍，錯誤會直接掉落。 */
 export const NEON_SKYWAY: TrackDef = {
-  id: 'neon-skyway', name: '霓虹天際', tagline: '雲端城市的斷橋飛躍', stars: 4,
+  id: 'neon-skyway', name: '霓虹天際', tagline: '翻滾跑道與斷橋飛躍', stars: 4,
   revision: 2, laps: 3, scale: 1.2, hw: 8.5, shoulder: 1.6, bank: 7,
   points: [
     { x: 0, z: 0, y: 40, bridge: true }, { x: 0, z: 90, y: 40, bridge: true }, { x: 32, z: 160, y: 44, bridge: true },
@@ -30,6 +30,7 @@ export const NEON_SKYWAY: TrackDef = {
     { at: 10.66, lane: 0, count: 4 }, { at: 13.5, lane: 0.5, count: 4 }, { at: 2.15, lane: 0, count: 4, branch: 0 },
   ],
   hazards: [{ at: 3.5, span: 0.7, period: 4.5, phase: 0 }, { at: 7.8, span: 0.7, period: 5, phase: 0.5 }],
+  roll: { from: 0.42, to: 1.98 },
   theme: {
     id: 'neon', skyTop: '#070318', skyHorizon: '#66309a', skyBottom: '#1a0a38', sunColor: '#dcd2ff', sunIntensity: 2.9,
     sunAzimuth: 40, sunElevation: 48, cloudiness: 0.2, stars: 0.8, aurora: 0,

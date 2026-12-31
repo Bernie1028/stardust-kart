@@ -74,7 +74,7 @@ export class RaceSession {
     this.coach = new Coach(this.world, this.world.player!, options.lessons, options.onLesson);
     const timeTrial = options.setup.mode === 'timeTrial';
     this.recorder = timeTrial ? new GhostRecorder(recordVersion(options.setup.track)) : null;
-    this.ghost = timeTrial && options.ghost ? new GhostPlayer(this.view.scene, options.ghost.data, options.ghost.pace) : null;
+    this.ghost = timeTrial && options.ghost ? new GhostPlayer(this.view.scene, options.ghost.data, options.ghost.pace, this.view.roll) : null;
   }
 
   skipIntro(): void {

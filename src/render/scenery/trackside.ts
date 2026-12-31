@@ -85,6 +85,7 @@ export const addTrackside = (ctx: SceneryContext): void => {
   const { main } = track;
   const { solid, glow, material, spacing } = modelFor(theme);
   const matrices: Matrix4[] = [];
+  const frame = new Matrix4();
   const p = new Vector3();
   const up = new Vector3(0, 1, 0);
   for (let n = 0, s = spacing; s < track.length - spacing; s += spacing, n++) {
@@ -97,7 +98,9 @@ export const addTrackside = (ctx: SceneryContext): void => {
     if (track.isInsideOther(main, p.x, p.y, p.z, 2)) continue;
     const y = terrain ? Math.min(p.y, terrain.heightAt(p.x, p.z)) - 0.1 : p.y;
     const facing = new Quaternion().setFromAxisAngle(up, main.yawAt(s) + (side * Math.PI) / 2);
-    matrices.push(new Matrix4().compose(new Vector3(p.x, y, p.z), facing, new Vector3(1, 1, 1)));
+    const matrix = new Matrix4().compose(new Vector3(p.x, y, p.z), facing, new Vector3(1, 1, 1));
+    if (ctx.roll?.frameAt(p.x, y, p.z, frame)) matrix.premultiply(frame);
+    matrices.push(matrix);
   }
   const place = (geometry: BufferGeometry, surface: Material, shadow: boolean): void => {
     const mesh = new InstancedMesh(geometry, surface, matrices.length);

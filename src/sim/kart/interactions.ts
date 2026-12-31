@@ -2,6 +2,7 @@ import { wrapAngle } from '../../core/math';
 import type { KartContext } from './context';
 import type { Kart } from './Kart';
 import { applyBoost, hitKart } from './status';
+import { isSameLevel } from '../track/level';
 import { TUNING as T } from './tuning';
 
 const VERTICAL_REACH = 1.8;
@@ -63,7 +64,7 @@ export const updateDraft = (kart: Kart, karts: readonly Kart[], ctx: KartContext
 };
 
 const isDraftingBehind = (kart: Kart, other: Kart): boolean => {
-  if (other === kart || other.respawn > 0) return false;
+  if (other === kart || other.respawn > 0 || !isSameLevel(other, kart)) return false;
   const dx = other.x - kart.x;
   const dz = other.z - kart.z;
   const gap = Math.hypot(dx, dz);

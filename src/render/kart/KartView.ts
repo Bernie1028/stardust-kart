@@ -1,10 +1,11 @@
-import { AdditiveBlending, Color, ConeGeometry, DoubleSide, Group, Mesh, ShaderMaterial, SphereGeometry, type Scene } from 'three';
+import { AdditiveBlending, Color, ConeGeometry, DoubleSide, Group, Mesh, ShaderMaterial, SphereGeometry, type Scene, type Vector3 } from 'three';
 import { clamp, damp, lerp, lerpAngle, wrapAngle } from '../../core/math';
 import type { BoostKind } from '../../sim/events';
 import type { Kart } from '../../sim/kart/Kart';
 import { TUNING } from '../../sim/kart/tuning';
 import type { Particles } from '../fx/Particles';
 import type { SkidMarks } from '../fx/SkidMarks';
+import type { RoadRoll } from '../track/RoadRoll';
 import { ContactShadow } from './ContactShadow';
 import { ImpactSway, toLocal, type Direction } from './ImpactSway';
 import { KartModel } from './KartModel';
@@ -51,7 +52,9 @@ const bubbleGeometry = new SphereGeometry(1.75, 32, 20);
 
 /** 把一輛模擬車輛轉成畫面：內插位置、車身動態與所有伴隨特效。唯讀模擬狀態。 */
 export class KartView {
+  /** 平路座標下的位置與朝向；翻滾路段的位移由外層的 mount 負責。 */
   readonly root = new Group();
+  private readonly mount = new Group();
   readonly model: KartModel;
   /** 內插後的世界座標與朝向，供鏡頭與音效使用。 */
   yaw = 0;
@@ -74,7 +77,7 @@ export class KartView {
   private wasDrifting = false;
   private readonly sway: ImpactSway;
 
-  constructor(readonly kart: Kart, private readonly scene: Scene, private readonly particles: Particles, private readonly skids: SkidMarks, motion = 1) {
+  constructor(readonly kart: Kart, private readonly scene: Scene, private readonly particles: Particles, private readonly skids: SkidMarks, motion = 1, private readonly roll: RoadRoll | null = null) {
     this.sway = new ImpactSway(motion);
     this.model = new KartModel(kart.character);
     this.root.add(this.model.root, this.shadow.mesh);
@@ -91,7 +94,14 @@ export class KartView {
     this.bubble.position.y = 0.8;
     this.bubble.renderOrder = 16;
     this.root.add(this.bubble);
-    scene.add(this.root);
+    this.mount.matrixAutoUpdate = false;
+    this.mount.add(this.root);
+    scene.add(this.mount);
+  }
+
+  /** 畫面上實際顯示的位置。 */
+  shownAt(out: Vector3): Vector3 {
+    return out.copy(this.root.position).applyMatrix4(this.mount.matrix);
   }
 
   /** 落地、受擊等瞬間壓縮。 */
@@ -115,6 +125,11 @@ export class KartView {
     if (kart.boostTime <= 0) this.boostKind = null;
     const { body, driver, head, scarf, wheels } = this.model;
     this.root.position.set(lerp(kart.prevX, kart.x, alpha), lerp(kart.prevY, kart.y, alpha), lerp(kart.prevZ, kart.z, alpha));
+    if (this.roll) {
+      const { x, y, z } = this.root.position;
+      this.roll.frameAt(x, y, z, this.mount.matrix);
+      this.mount.matrixWorldNeedsUpdate = true;
+    }
     const previousYaw = this.yaw;
     this.yaw = lerpAngle(kart.prevYaw, kart.yaw, alpha);
     // 放開甩尾時模擬會讓車頭立即回正；把差值併入視覺偏角，由下方阻尼平滑消除
@@ -259,6 +274,6 @@ export class KartView {
   }
 
   dispose(): void {
-    this.scene.remove(this.root);
+    this.scene.remove(this.mount);
   }
 }

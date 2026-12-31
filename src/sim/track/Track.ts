@@ -21,6 +21,8 @@ export interface Branch {
   /** 岔路對應的主線長度。 */
   readonly span: number;
   readonly aiChance: number;
+  /** 沿岔路走這麼遠後，兩條路已經分開。 */
+  readonly splitS: number;
 }
 
 export interface Ramp {
@@ -49,9 +51,13 @@ export const VOID_HEIGHT = -1e6;
 export const PAD_HALF_WIDTH = 2.6;
 export const PAD_HALF_LENGTH = 3.2;
 const LOCAL_WINDOW = 14;
+/** 換路時在預估位置前後搜尋的取樣數。 */
+const CANDIDATE_WINDOW = 60;
 const BRANCH_MARGIN = 24;
 const BRANCH_LEAD = 30;
 const LAYER_TOLERANCE = 5;
+/** 路面比自己高出這麼多就不能換過去，否則在下層跳起時會被吸到上層。 */
+const MAX_STEP_UP = 2;
 /** 切換路面需要的優勢，避免在接合處來回跳動。 */
 const SWITCH_HYSTERESIS = 0.12;
 
@@ -91,7 +97,7 @@ export class Track {
         id: i + 1, closed: false, hw: branch.hw, shoulder: Math.min(2, def.shoulder), bank: 0, surface: branch.surface, ends,
       });
       joinBranch(ribbon, this.main);
-      return { ribbon, fromS, toS, span: mod(toS - fromS, this.length), aiChance: branch.aiChance };
+      return { ribbon, fromS, toS, span: mod(toS - fromS, this.length), aiChance: branch.aiChance, splitS: this.splitOf(ribbon) };
     });
     this.ribbons = [this.main, ...this.branches.map((b) => b.ribbon)];
     const place = (p: { at: number; lane: number; branch?: number }) => {
@@ -130,14 +136,17 @@ export class Track {
     const current = cursor.ribbon;
     current.project(x, z, cursor.index, LOCAL_WINDOW, this.scratch);
     let bestRibbon = current;
-    let bestScore = this.fitScore(current, this.scratch, y) - SWITCH_HYSTERESIS;
+    // 衝出上層無護欄的邊緣時，下方若有主線就改由主線接手，車輛才會落在下層而不是掉出賽道
+    const leavingDeck = current !== this.main && this.isPastOpenEdge(current, this.scratch);
+    let bestScore = leavingDeck ? Infinity : this.fitScore(current, this.scratch, y) - SWITCH_HYSTERESIS;
 
     for (const ribbon of this.ribbons) {
       if (ribbon === current) continue;
       if (!this.isCandidate(cursor, ribbon)) continue;
-      const center = ribbon === this.main ? this.main.indexAt(cursor.mainS) : 0;
-      ribbon.project(x, z, center, ribbon === this.main ? 60 : Infinity, this.candidate);
-      const score = this.fitScore(ribbon, this.candidate, y);
+      ribbon.project(x, z, this.expectedIndex(ribbon, cursor.mainS), CANDIDATE_WINDOW, this.candidate);
+      const surface = this.heightOf(ribbon, this.candidate);
+      if (surface - y > MAX_STEP_UP) continue;
+      const score = this.fitScore(ribbon, this.candidate, leavingDeck ? Math.min(y, surface) : y);
       if (score < 1 && score < bestScore) {
         bestScore = score;
         bestRibbon = ribbon;
@@ -176,8 +185,7 @@ export class Track {
 
   /** 忽略缺口與跳台的路面高度，供掉落判定與生成物件使用。 */
   surfaceHeight(cursor: TrackCursor): number {
-    const { ribbon, index, u, lateral } = cursor;
-    return ribbon.value(ribbon.py, index, u) + ribbon.value(ribbon.bank, index, u) * lateral;
+    return this.heightOf(cursor.ribbon, cursor);
   }
 
   rampHeight(cursor: TrackCursor): number {
@@ -251,6 +259,31 @@ export class Track {
     if (cursor.ribbon !== this.main) return false;
     for (const gap of this.gaps) if (cursor.s >= gap.from && cursor.s <= gap.to) return true;
     return false;
+  }
+
+  /** 岔路中心離開主線可行駛範圍的位置。 */
+  private splitOf(ribbon: Ribbon): number {
+    for (let i = 0; i < ribbon.count; i++) {
+      this.main.project(ribbon.px[i], ribbon.pz[i], 0, Infinity, this.scratch);
+      if (Math.abs(this.scratch.lateral) > this.main.hw[this.scratch.index] + this.main.shoulder) return i * ribbon.step;
+    }
+    return ribbon.length;
+  }
+
+  private heightOf(ribbon: Ribbon, { index, u, lateral }: Pick<Projection, 'index' | 'u' | 'lateral'>): number {
+    return ribbon.value(ribbon.py, index, u) + ribbon.value(ribbon.bank, index, u) * lateral;
+  }
+
+  private isPastOpenEdge(ribbon: Ribbon, { index, u, lateral }: Projection): boolean {
+    const open = lateral < 0 ? ribbon.leftOpen : ribbon.rightOpen;
+    return open[index] === 1 && Math.abs(lateral) > ribbon.value(ribbon.hw, index, u) + ribbon.shoulder;
+  }
+
+  /** 由主線進度估計在另一條路上的位置，只需搜尋附近而不必掃描整條路。 */
+  private expectedIndex(ribbon: Ribbon, mainS: number): number {
+    if (ribbon === this.main) return ribbon.indexAt(mainS);
+    const { fromS, span } = this.branches[ribbon.id - 1];
+    return ribbon.indexAt((clamp(loopDelta(fromS, mainS, this.length), 0, span) / span) * ribbon.length);
   }
 
   private isCandidate(cursor: TrackCursor, ribbon: Ribbon): boolean {

@@ -2,6 +2,9 @@ import { describe, expect, test } from 'vitest';
 import { TRACKS } from '../src/data/tracks';
 import { Track, VOID_HEIGHT } from '../src/sim/track/Track';
 
+/** 上下層至少隔這麼高，車輛、鏡頭與跳躍都不會碰到橋面。 */
+const MIN_CLEARANCE = 8;
+
 describe.each(TRACKS.map((def) => [def.name, new Track(def)] as const))('賽道 %s', (_name, track) => {
   const { main } = track;
 
@@ -46,7 +49,7 @@ describe.each(TRACKS.map((def) => [def.name, new Track(def)] as const))('賽道 
     }
   });
 
-  test('岔路與主線重疊處高度一致，換路時不會跳階', () => {
+  test('岔路與主線重疊處，不是高度一致就是完全分層', () => {
     const p = { x: 0, y: 0, z: 0 };
     const onMain = { index: 0, u: 0, s: 0, lateral: 0, distSq: 0 };
     for (const { ribbon } of track.branches) {
@@ -56,7 +59,9 @@ describe.each(TRACKS.map((def) => [def.name, new Track(def)] as const))('賽道 
           main.project(p.x, p.z, 0, Infinity, onMain);
           if (Math.abs(onMain.lateral) > main.hw[onMain.index] + main.shoulder) continue;
           const height = main.value(main.py, onMain.index, onMain.u) + main.value(main.bank, onMain.index, onMain.u) * onMain.lateral;
-          expect(Math.abs(p.y - height), `岔路 ${s} 公尺、橫向 ${lateral}`).toBeLessThan(0.35);
+          const rise = Math.abs(p.y - height);
+          if (rise > MIN_CLEARANCE) continue;
+          expect(rise, `岔路 ${s} 公尺、橫向 ${lateral}`).toBeLessThan(0.35);
         }
       }
       for (let i = 1; i < ribbon.count; i++) expect(Math.abs(ribbon.py[i] - ribbon.py[i - 1]) / ribbon.step).toBeLessThan(0.3);

@@ -19,8 +19,9 @@ const AVOID_WIDTH = 2.9;
 const BRANCH_APPROACH = 40;
 /** 開始考慮是否走岔路的距離。 */
 const BRANCH_DECIDE = 60;
-/** 過入口這麼遠，兩條路已經分開：在岔路上就走到底，還在主線就放棄，否則會對著隔牆轉向。 */
-const BRANCH_COMMIT = 40;
+/** 至少過入口這麼遠才算選定路線：在岔路上就走到底，還在主線就放棄，否則會對著隔牆轉向。 */
+const MIN_COMMIT = 40;
+const commitOf = (branch: Branch): number => Math.max(MIN_COMMIT, branch.splitS);
 /** 缺口前這段距離不放慢，否則較慢的對手會跳不過去。 */
 const GAP_RUN_UP = 90;
 const STUCK_SPEED = 3;
@@ -38,7 +39,8 @@ export class AiDriver {
   private readonly packOffset: number;
   private laneOffset = 0;
   private branch: Branch | null = null;
-  private branchDecidedLap = -99;
+  /** 最近一次在哪條岔路、第幾圈做過決定；同一個路口每圈只決定一次。 */
+  private decided: { readonly branch: Branch; readonly lap: number } | null = null;
   private readonly drift: DriftPlanner;
   private stuckTime = 0;
   private reverseTime = 0;
@@ -77,18 +79,19 @@ export class AiDriver {
   private updateBranch(): void {
     const { kart, world } = this;
     const { track } = world;
-    if (kart.cursor.ribbon !== track.main) {
+    const { ribbon } = kart.cursor;
+    if (ribbon !== track.main) {
       // 確定駛入後才清除目標，否則回到主線後會想掉頭
-      if (kart.cursor.s > BRANCH_COMMIT) this.branch = null;
+      if (kart.cursor.s > commitOf(track.branches[ribbon.id - 1])) this.branch = null;
       return;
     }
     for (const branch of track.branches) {
       const distance = loopDelta(kart.cursor.mainS, branch.fromS, track.length);
-      if (distance > 0 && distance < BRANCH_DECIDE && this.branchDecidedLap !== kart.lap) {
-        this.branchDecidedLap = kart.lap;
+      if (distance > 0 && distance < BRANCH_DECIDE && !(this.decided?.branch === branch && this.decided.lap === kart.lap)) {
+        this.decided = { branch, lap: kart.lap };
         this.branch = world.rng.chance(branch.aiChance) ? branch : null;
       }
-      if (this.branch === branch && (distance < -BRANCH_COMMIT || distance > BRANCH_DECIDE)) this.branch = null;
+      if (this.branch === branch && (distance < -commitOf(branch) || distance > BRANCH_DECIDE)) this.branch = null;
     }
   }
 
@@ -104,7 +107,9 @@ export class AiDriver {
   private isStraying(): boolean {
     const { ribbon, s } = this.kart.cursor;
     const { main, branches } = this.world.track;
-    return ribbon !== main && s <= BRANCH_COMMIT && this.branch !== branches[ribbon.id - 1];
+    if (ribbon === main) return false;
+    const current = branches[ribbon.id - 1];
+    return s <= commitOf(current) && this.branch !== current;
   }
 
   /** 橫向偏移：個人習慣走線，加上閃避陷阱、撿道具箱與金幣。 */

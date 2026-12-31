@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { measureCoinValue, measureHitCost, measureRaces, measureTurn } from './measure';
 
+/** 24 場完整比賽；與其他測試同時執行時會慢上一倍。 */
+const LONG_TIMEOUT = 150_000;
+
 describe('手感與平衡門檻', () => {
   test('轉向 0.3 秒內到位', () => expect(measureTurn(false).response).toBeLessThanOrEqual(0.3));
   test('加速時的迴轉半徑最多比平時大兩成', () => expect(measureTurn(true).radius).toBeLessThan(measureTurn(false).radius * 1.2));
@@ -14,7 +17,7 @@ describe('手感與平衡門檻', () => {
     expect(cometGain).toBeGreaterThan(1);
     expect(cometGain).toBeLessThan(2.3);
     expect(coinsHeld).toBeGreaterThan(2.5);
-  });
+  }, LONG_TIMEOUT);
 });
 
 /** 完整數據：BALANCE=1 npx vitest run tests/balance.test.ts --disable-console-intercept */

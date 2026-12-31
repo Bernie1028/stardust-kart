@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, DodecahedronGeometry, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { valueNoise } from '../../core/noise';
 import { Rng } from '../../core/Rng';
-import { bakeOcclusion, cone, cylinder, GeoBuilder, lathe } from '../geometry';
+import { bakeOcclusion, box, cone, cylinder, GeoBuilder, lathe } from '../geometry';
 import { withGrain, type GrainKind } from '../surface';
 import type { SceneryContext } from './scatter';
 
@@ -93,6 +93,7 @@ export const addBridgePillars = (ctx: SceneryContext, color: string, bottom: num
   for (const ribbon of track.ribbons) {
     for (let i = 0; i < ribbon.count; i += spacing) {
       if (!ribbon.bridge[i] || (ribbon === track.main && track.isGapAt(i * ribbon.step))) continue;
+      if (ctx.roll?.contains(ribbon, i * ribbon.step)) continue;
       const top = ribbon.py[i] - 1.5;
       const ground = ctx.terrain ? Math.min(ctx.terrain.heightAt(ribbon.px[i], ribbon.pz[i]) - 2, top - 1) : bottom;
       // 支柱不能立在下方的路面上
@@ -108,6 +109,39 @@ export const addBridgePillars = (ctx: SceneryContext, color: string, bottom: num
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   ctx.group.add(mesh);
+};
+
+/** 橋墩立在下層護欄外的距離。 */
+const PORTAL_MARGIN = 1.8;
+/** 橋面厚度加上橫樑半高。 */
+const PORTAL_DROP = 1.9;
+
+/** 架在主線正上方的高架：兩側立柱加橫樑，撐住橋面又不擋下層。 */
+export const addDeckPortals = (ctx: SceneryContext, color: string, spacing: number): void => {
+  const { track, terrain } = ctx;
+  const { main } = track;
+  if (!terrain) return;
+  const builder = new GeoBuilder();
+  const below = { index: 0, u: 0, s: 0, lateral: 0, distSq: 0 };
+  const p = { x: 0, y: 0, z: 0 };
+  for (const { ribbon } of track.branches) {
+    for (let i = 0; i < ribbon.count; i += spacing) {
+      if (!ribbon.bridge[i]) continue;
+      main.project(ribbon.px[i], ribbon.pz[i], 0, Infinity, below);
+      const reach = main.hw[below.index] + main.shoulder + PORTAL_MARGIN;
+      if (Math.abs(below.lateral) + ribbon.hw[i] + ribbon.shoulder > reach) continue;
+      const beam = ribbon.py[i] - PORTAL_DROP;
+      const posts = [-reach, reach].map((lateral) => {
+        main.pointAt(below.s, lateral, p);
+        return { x: p.x, z: p.z, ground: terrain.heightAt(p.x, p.z) - 2 };
+      });
+      if (posts.some(({ x, z }) => ctx.field.query(x, z, false, { edge: 0, height: 0 }).edge < 1)) continue;
+      for (const { x, z, ground } of posts) builder.add(cylinder(0.9, 1.25, beam - ground, 12), color, { at: [x, (beam + ground) / 2, z] });
+      main.pointAt(below.s, 0, p);
+      builder.add(box(reach * 2 + 2.6, 1.2, 1.7, 0.18), color, { at: [p.x, beam, p.z], rot: [0, main.yawAt(below.s), 0] });
+    }
+  }
+  if (!builder.isEmpty) addTo(ctx, builder.build(), 'concrete', 0.8);
 };
 
 export const pineGeometry = (leaf: string, snow: string | null): BufferGeometry => {

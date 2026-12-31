@@ -1,6 +1,7 @@
 import {
-  AdditiveBlending, BufferAttribute, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NormalBlending, PlaneGeometry, ShaderMaterial, type Scene,
+  AdditiveBlending, BufferAttribute, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, NormalBlending, PlaneGeometry, ShaderMaterial, Vector3, type Scene,
 } from 'three';
+import type { RoadRoll } from '../track/RoadRoll';
 
 export interface ParticleSpawn {
   x: number; y: number; z: number;
@@ -51,10 +52,13 @@ class ParticlePool {
   private readonly offset: InstancedBufferAttribute;
   private readonly color: InstancedBufferAttribute;
   private readonly motion: InstancedBufferAttribute;
-  /** 每顆粒子的狀態：vx, vy, vz, age, life, size, grow, alpha, gravity, drag, stretch */
+  /** 每顆粒子的狀態：vx, vy, vz, age, life, size, grow, alpha, drag, stretch, 重力的 x, y, z */
   private readonly state: Float32Array;
   private count = 0;
-  private static readonly STRIDE = 11;
+  private readonly position = new Vector3();
+  private readonly velocity = new Vector3();
+  private readonly gravity = new Vector3();
+  private static readonly STRIDE = 13;
 
   constructor(private readonly capacity: number, additive: boolean) {
     const plane = new PlaneGeometry(1, 1);
@@ -80,13 +84,27 @@ class ParticlePool {
     this.mesh.renderOrder = additive ? 21 : 20;
   }
 
-  spawn(p: ParticleSpawn): void {
+  /** frame 不為 null 時，位置、速度與重力方向一併轉到翻滾路面上。 */
+  spawn(p: ParticleSpawn, frame: Matrix4 | null): void {
     if (this.count >= this.capacity) return;
+    const { position, velocity, gravity } = this;
+    position.set(p.x, p.y, p.z);
+    velocity.set(p.vx ?? 0, p.vy ?? 0, p.vz ?? 0);
+    gravity.set(0, -(p.gravity ?? 0), 0);
+    if (frame) {
+      velocity.add(position).applyMatrix4(frame);
+      gravity.add(position).applyMatrix4(frame);
+      position.applyMatrix4(frame);
+      velocity.sub(position);
+      gravity.sub(position);
+    }
     const i = this.count++;
-    this.offset.setXYZ(i, p.x, p.y, p.z);
+    this.offset.setXYZ(i, position.x, position.y, position.z);
     this.color.setXYZW(i, p.color.r, p.color.g, p.color.b, p.alpha ?? 1);
     this.motion.setXYZW(i, 0, 0, 0, p.size);
-    this.state.set([p.vx ?? 0, p.vy ?? 0, p.vz ?? 0, 0, p.life, p.size, p.grow ?? 1, p.alpha ?? 1, p.gravity ?? 0, p.drag ?? 0, p.stretch ?? 0], i * ParticlePool.STRIDE);
+    this.state.set([
+      velocity.x, velocity.y, velocity.z, 0, p.life, p.size, p.grow ?? 1, p.alpha ?? 1, p.drag ?? 0, p.stretch ?? 0, gravity.x, gravity.y, gravity.z,
+    ], i * ParticlePool.STRIDE);
   }
 
   update(dt: number): void {
@@ -110,15 +128,13 @@ class ParticlePool {
         continue;
       }
       o = i * S;
-      const slow = Math.exp(-state[o + 9] * dt);
-      state[o] *= slow;
-      state[o + 1] = state[o + 1] * slow - state[o + 8] * dt;
-      state[o + 2] *= slow;
+      const slow = Math.exp(-state[o + 8] * dt);
+      for (let k = 0; k < 3; k++) state[o + k] = state[o + k] * slow + state[o + 10 + k] * dt;
       offset[i * 3] += state[o] * dt;
       offset[i * 3 + 1] += state[o + 1] * dt;
       offset[i * 3 + 2] += state[o + 2] * dt;
       const t = state[o + 3] / state[o + 4];
-      const stretch = state[o + 10];
+      const stretch = state[o + 9];
       motion[i * 4] = state[o] * stretch;
       motion[i * 4 + 1] = state[o + 1] * stretch;
       motion[i * 4 + 2] = state[o + 2] * stretch;
@@ -137,19 +153,24 @@ class ParticlePool {
 export class Particles {
   private readonly glow: ParticlePool;
   private readonly smoke: ParticlePool;
+  private readonly frame = new Matrix4();
 
-  constructor(scene: Scene, capacity: number) {
+  constructor(scene: Scene, capacity: number, private readonly roll: RoadRoll | null = null) {
     this.glow = new ParticlePool(capacity, true);
     this.smoke = new ParticlePool(Math.round(capacity * 0.6), false);
     scene.add(this.smoke.mesh, this.glow.mesh);
   }
 
   emitGlow(spawn: ParticleSpawn): void {
-    this.glow.spawn(spawn);
+    this.glow.spawn(spawn, this.frameOf(spawn));
   }
 
   emitSmoke(spawn: ParticleSpawn): void {
-    this.smoke.spawn(spawn);
+    this.smoke.spawn(spawn, this.frameOf(spawn));
+  }
+
+  private frameOf({ x, y, z }: ParticleSpawn): Matrix4 | null {
+    return this.roll?.frameAt(x, y, z, this.frame) ? this.frame : null;
   }
 
   update(dt: number): void {

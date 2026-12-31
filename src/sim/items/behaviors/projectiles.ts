@@ -3,6 +3,7 @@ import { TUNING as T } from '../../kart/tuning';
 import { hitKart } from '../../kart/status';
 import type { Kart } from '../../kart/Kart';
 import type { RaceWorld } from '../../race/RaceWorld';
+import { isSameLevel } from '../../track/level';
 import { VOID_HEIGHT } from '../../track/Track';
 import type { Entity } from '../entities';
 import type { EntityBehavior, ItemBehavior } from '../types';
@@ -64,7 +65,7 @@ const throwForward = (kart: Kart, world: RaceWorld, kind: 'disc' | 'seeker', spe
 };
 
 const aimsAt = (from: Kart, to: Kart | null, tolerance: number): boolean =>
-  to !== null && Math.abs(wrapAngle(Math.atan2(to.x - from.x, to.z - from.z) - from.yaw)) < tolerance;
+  to !== null && isSameLevel(from, to) && Math.abs(wrapAngle(Math.atan2(to.x - from.x, to.z - from.z) - from.yaw)) < tolerance;
 
 export const discItem: ItemBehavior = {
   use: (kart, world, aimBack) => {
@@ -124,10 +125,23 @@ function discTouch(cause: 'seeker'): EntityBehavior['onTouch'] {
   };
 }
 
+/** 目標在正上方或正下方的另一層時，飛到那一層繼續追；不在那條路的範圍內就先沿原路前進。 */
+const flyToLevelOf = (e: Entity, target: Kart, world: RaceWorld): void => {
+  const { track } = world;
+  const cursor = { ...target.cursor };
+  track.updateCursor(cursor, e.x, target.y, e.z);
+  const ground = track.groundHeight(cursor);
+  if (cursor.ribbon !== target.cursor.ribbon || ground === VOID_HEIGHT) return;
+  track.copyCursor(cursor, e.cursor);
+  e.y = ground + HOVER;
+};
+
 /** 遠距離沿賽道中線飛行，靠近後直接鎖定目標。 */
 const steerSeeker = (e: Entity, target: Kart, world: RaceWorld, dt: number): void => {
   const distance = Math.hypot(target.x - e.x, target.z - e.z);
-  if (distance < SEEKER_LOCK_RANGE) {
+  const near = distance < SEEKER_LOCK_RANGE;
+  if (near && !isSameLevel(e, target)) flyToLevelOf(e, target, world);
+  if (near && isSameLevel(e, target)) {
     aim.x = target.x;
     aim.z = target.z;
   } else {

@@ -21,6 +21,8 @@ const UP = new Vector3(0, 1, 0);
 /** 賽道上的功能性物件：加速帶、跳台、起點拱門、轉彎指示與觀眾席。 */
 export class TrackProps {
   readonly group = new Group();
+  /** 貼在路面上的加速帶，須跟著翻滾路段彎曲。 */
+  readonly pads = new Group();
   private readonly padMaterial: ShaderMaterial;
   private readonly fans: InstancedMesh;
   private readonly fanBase: { position: Vector3; rotation: Quaternion; phase: number }[] = [];
@@ -28,7 +30,8 @@ export class TrackProps {
 
   constructor(private readonly track: Track, private readonly theme: ThemeDef) {
     this.padMaterial = createPadMaterial();
-    track.pads.forEach((pad) => this.group.add(new Mesh(patchGeometry(pad.ribbon, pad.s - PAD_HALF_LENGTH, PAD_HALF_LENGTH * 2, pad.lateral, PAD_HALF_WIDTH, () => 0.06), this.padMaterial)));
+    this.group.add(this.pads);
+    track.pads.forEach((pad) => this.pads.add(new Mesh(patchGeometry(pad.ribbon, pad.s - PAD_HALF_LENGTH, PAD_HALF_LENGTH * 2, pad.lateral, PAD_HALF_WIDTH, () => 0.06), this.padMaterial)));
     track.ramps.forEach((ramp) => this.group.add(createRamp(ramp, theme)));
     this.addStartLine();
     this.addGate();

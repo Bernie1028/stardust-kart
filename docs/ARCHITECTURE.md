@@ -60,6 +60,16 @@ core     數學、亂數、事件匯流排、固定步長迴圈
 - `app/goals` 決定結算結果與下一個目標：獎盃看總名次，星星看總積分（門檻是 `data/difficulty.ts` 的 `GP_STARS`），各自保留最佳成績。
 - 頒獎典禮由 `render/PodiumView` 繪製，成績面板是 `ui/screens/race.ts` 的 `podiumScreen`。
 
+## 上下雙層路線
+
+高架是一條 `bridge` 岔路，路線與主線上下重疊。設計時須遵守（由 `tests/track.test.ts` 與 `tests/doubleDeck.test.ts` 檢查）：重疊處不是高度一致，就是至少相隔 8 公尺；沒有護欄的路段下方必須有主線。車輛衝出無護欄的邊緣時，`Track.updateCursor` 會改由主線接手，因此會落在下層繼續跑。
+
+## 翻滾跑道
+
+賽道資料的 `roll` 指定主線上哪一段繞前進方向翻滾 360 度。這只是畫面效果：模擬、AI、小地圖與紀錄都把它當成平路，因此調整它不需要更新 `revision`。
+
+`render/track/RoadRoll.ts` 是唯一的換算來源，`frameAt` 把平路座標換成翻滾後的位置與方向。路面模型由 `bendGeometry.ts` 切細後彎曲；車輛、幽靈車、道具、粒子、胎痕與追尾鏡頭則在每幀繪製時換算。日後在路面上新增會動的東西，也要經過 `carry`、`mapPoint` 或 `frameAt`。路段須避開岔路、斷橋、無護欄處、跳台、滾動障礙與起跑區（由 `tests/roadRoll.test.ts` 檢查）。
+
 ## 計時挑戰的獎牌與示範車
 
 門檻在 `data/medals.ts`，獎牌由最佳時間換算，不另外存檔。示範幽靈車由 `app/demoGhost` 在載入時以熟練的電腦車手跑出走線，再調整播放速度，剛好在目標獎牌的時間抵達，因此不必隨手感或賽道改版重錄。`tests/medals.test.ts` 以不同程度的車手檢查門檻，失敗時重訂數值。

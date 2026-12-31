@@ -2,6 +2,7 @@ import { Color, Euler, InstancedMesh, Matrix4, Quaternion, Vector3, type BufferG
 import type { Rng } from '../../core/Rng';
 import type { ThemeDef } from '../../data/types';
 import type { Track } from '../../sim/track/Track';
+import type { RoadRoll } from '../track/RoadRoll';
 import type { RoadField, RoadQuery } from '../environment/RoadField';
 import type { Terrain } from '../environment/Terrain';
 import type { QualityPreset } from '../quality';
@@ -9,6 +10,7 @@ import type { QualityPreset } from '../quality';
 export interface SceneryContext {
   readonly group: Group;
   readonly track: Track;
+  readonly roll: RoadRoll | null;
   readonly theme: ThemeDef;
   readonly terrain: Terrain | null;
   readonly field: RoadField;

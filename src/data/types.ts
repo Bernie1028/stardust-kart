@@ -126,6 +126,8 @@ export interface TrackDef {
   readonly itemRows: readonly ItemRowDef[];
   readonly coinRows: readonly CoinRowDef[];
   readonly hazards: readonly HazardDef[];
+  /** 畫面上繞前進方向翻滾 360 度的主線路段；不影響路線、手感與成績。 */
+  readonly roll?: RangeDef;
   readonly theme: ThemeDef;
 }
 

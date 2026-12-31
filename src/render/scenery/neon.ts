@@ -7,6 +7,7 @@ import { addBillboards } from './billboards';
 import { addBridgePillars } from './common';
 import type { SceneryBuilder } from './index';
 import type { SceneryContext } from './scatter';
+import { addRollFrame } from './rollFrame';
 import { addTrackside } from './trackside';
 
 const GROUND = -12;
@@ -186,6 +187,7 @@ export const buildNeon: SceneryBuilder = (ctx) => {
   addCity(ctx);
   const streets = addStreets(ctx);
   addRings(ctx);
+  addRollFrame(ctx, GROUND);
   addTrackside(ctx);
   const updateBillboards = addBillboards(ctx);
   addBridgePillars(ctx, '#2f2a55', GROUND, 16);

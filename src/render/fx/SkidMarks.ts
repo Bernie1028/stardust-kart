@@ -1,4 +1,5 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, ShaderMaterial, type Scene } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, ShaderMaterial, Vector3, type Scene } from 'three';
+import type { RoadRoll } from '../track/RoadRoll';
 
 const CAPACITY = 1400;
 const HALF_WIDTH = 0.16;
@@ -14,7 +15,9 @@ export class SkidMarks {
   private cursor = 0;
   private dirty = false;
 
-  constructor(scene: Scene) {
+  private readonly corner = new Vector3();
+
+  constructor(scene: Scene, private readonly roll: RoadRoll | null = null) {
     const position = new BufferAttribute(this.position, 3).setUsage(DynamicDrawUsage);
     const alpha = new BufferAttribute(this.alpha, 1).setUsage(DynamicDrawUsage);
     const index = new Uint16Array(CAPACITY * 6);
@@ -45,12 +48,18 @@ export class SkidMarks {
     if (!last) return;
     const i = this.cursor;
     this.cursor = (this.cursor + 1) % CAPACITY;
-    this.position.set([
-      last.x - last.rx, last.y, last.z - last.rz, last.x + last.rx, last.y, last.z + last.rz,
-      point.x + point.rx, point.y, point.z + point.rz, point.x - point.rx, point.y, point.z - point.rz,
-    ], i * 12);
+    this.setCorner(i * 4, last, -1);
+    this.setCorner(i * 4 + 1, last, 1);
+    this.setCorner(i * 4 + 2, point, 1);
+    this.setCorner(i * 4 + 3, point, -1);
     this.alpha.fill(strength, i * 4, i * 4 + 4);
     this.dirty = true;
+  }
+
+  private setCorner(vertex: number, p: TrailPoint, side: number): void {
+    this.corner.set(p.x + p.rx * side, p.y, p.z + p.rz * side);
+    this.roll?.mapPoint(this.corner);
+    this.corner.toArray(this.position, vertex * 3);
   }
 
   update(dt: number): void {

@@ -4,6 +4,7 @@ import type { Kart } from '../sim/kart/Kart';
 import { TUNING } from '../sim/kart/tuning';
 import type { Track } from '../sim/track/Track';
 import type { KartView } from './kart/KartView';
+import type { RoadRoll } from './track/RoadRoll';
 
 export type CameraMode = 'chase' | 'intro' | 'orbit' | 'tv';
 
@@ -29,9 +30,11 @@ export class CameraRig {
   private snapped = false;
   private readonly tvSpot = new Vector3();
   private readonly look = new Vector3();
+  /** 鏡頭在平路座標下的位置，供遮擋判斷使用。 */
+  readonly flatPosition = new Vector3();
   private hasTvSpot = false;
 
-  constructor(private readonly camera: PerspectiveCamera, private readonly track: Track) {}
+  constructor(private readonly camera: PerspectiveCamera, private readonly track: Track, private readonly roll: RoadRoll | null = null) {}
 
   setMode(mode: CameraMode): void {
     if (mode === this.mode) return;
@@ -52,11 +55,17 @@ export class CameraRig {
 
   update(kart: Kart, view: KartView, alpha: number, dt: number): void {
     this.modeTime += dt;
-    if (this.mode === 'intro') this.updateIntro();
-    else if (this.mode === 'orbit') this.updateOrbit(view);
-    else if (this.mode === 'tv') this.updateTv(view);
+    // 路邊機位拍不到翻滾中的車，改用環繞鏡頭
+    const rolling = this.roll?.contains(kart.cursor.ribbon, kart.cursor.s) ?? false;
+    const mode = this.mode === 'tv' && rolling ? 'orbit' : this.mode;
+    if (mode === 'intro') this.updateIntro();
+    else if (mode === 'orbit') this.updateOrbit(view);
+    else if (mode === 'tv') this.updateTv(view);
     else this.updateChase(kart, view, alpha, dt);
+    if (rolling) this.hasTvSpot = false;
     this.applyShake(dt);
+    this.flatPosition.copy(this.camera.position);
+    if (mode === 'chase' || mode === 'orbit') this.roll?.carry(this.camera);
   }
 
   private updateChase(kart: Kart, view: KartView, alpha: number, dt: number): void {
@@ -126,12 +135,13 @@ export class CameraRig {
     const target = view.root.position;
     const tooFar = this.tvSpot.distanceTo(target) > TV_SWITCH_DISTANCE;
     if (!this.hasTvSpot || tooFar) {
-      const { main } = this.track;
-      const cursor = view.kart.cursor;
-      const ahead = main.wrapS(cursor.mainS + 48);
-      const i = main.indexAt(ahead);
+      // 機位架在車輛所在的路線旁，才不會被上層的橋面擋住
+      const { ribbon, s } = view.kart.cursor;
+      const wanted = ribbon.wrapS(s + 48);
+      const ahead = this.roll?.contains(ribbon, wanted) ? this.roll.from : wanted;
+      const i = ribbon.indexAt(ahead);
       const side = Math.random() < 0.5 ? 1 : -1;
-      main.pointAt(ahead, side * (main.hw[i] + main.shoulder - 1), this.tvSpot);
+      ribbon.pointAt(ahead, side * (ribbon.hw[i] + ribbon.shoulder - 1), this.tvSpot);
       this.tvSpot.y += 2 + Math.random() * 3.5;
       this.hasTvSpot = true;
     }

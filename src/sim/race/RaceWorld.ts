@@ -1,4 +1,5 @@
 import { EventBus } from '../../core/EventBus';
+import { isSameLevel } from '../track/level';
 import { loopDelta } from '../../core/math';
 import { Rng } from '../../core/Rng';
 import type { CharacterDef, DifficultyDef, TrackDef } from '../../data/types';
@@ -156,6 +157,8 @@ export class RaceWorld implements KartContext {
     for (const e of this.entities) {
       if (e.owner === kart.id || e.kind === 'slime' || e.kind === 'bomb') continue;
       if (e.kind === 'seeker' && e.target !== kart.id) continue;
+      // 追蹤蜂會飛上來，其他投射物留在自己那一層
+      if (e.kind !== 'seeker' && !isSameLevel(e, kart)) continue;
       const dx = kart.x - e.x;
       const dz = kart.z - e.z;
       if (dx * e.vx + dz * e.vz <= 0) continue;

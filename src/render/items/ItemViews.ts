@@ -5,6 +5,7 @@ import type { Entity, EntityKind } from '../../sim/items/entities';
 import type { Pickup } from '../../sim/race/pickups';
 import type { RaceWorld } from '../../sim/race/RaceWorld';
 import type { Particles } from '../fx/Particles';
+import type { RoadRoll } from '../track/RoadRoll';
 import { coinGeometry, createHazardModel, createItemBoxMaterial, createItemModel, itemBoxCoreGeometry, itemBoxGeometry } from './models';
 
 const HIDDEN = new Matrix4().makeScale(0, 0, 0);
@@ -24,13 +25,14 @@ export class ItemViews {
   private readonly pool = new Map<EntityKind, Mesh[]>();
   private readonly hazards: Group[];
   private readonly matrix = new Matrix4();
+  private readonly frame = new Matrix4();
   private readonly quaternion = new Quaternion();
   private readonly position = new Vector3();
   private readonly scale = new Vector3();
   /** 重新出現時的彈出動畫進度。 */
   private readonly pop = new Map<Pickup, number>();
 
-  constructor(private readonly world: RaceWorld, private readonly scene: Scene, theme: ThemeDef, private readonly particles: Particles) {
+  constructor(private readonly world: RaceWorld, private readonly scene: Scene, theme: ThemeDef, private readonly particles: Particles, private readonly roll: RoadRoll | null = null) {
     this.boxPickups = world.pickups.filter((p) => p.kind === 'box');
     this.coinPickups = world.pickups.filter((p) => p.kind === 'coin');
     const gold = new MeshPhysicalMaterial({ vertexColors: true, metalness: 0.85, roughness: 0.22, emissive: new Color('#ff9d00'), emissiveIntensity: 0.45 });
@@ -84,7 +86,9 @@ export class ItemViews {
       return;
     }
     this.position.set(pickup.x, pickup.y + bob, pickup.z);
-    mesh.setMatrixAt(i, this.matrix.compose(this.position, this.quaternion, this.scale.setScalar(size)));
+    this.matrix.compose(this.position, this.quaternion, this.scale.setScalar(size));
+    if (this.roll?.frameAt(this.position.x, this.position.y, this.position.z, this.frame)) this.matrix.premultiply(this.frame);
+    mesh.setMatrixAt(i, this.matrix);
   }
 
   private updateEntities(alpha: number, time: number): void {
@@ -107,6 +111,7 @@ export class ItemViews {
     const y = lerp(entity.prevY, entity.y, alpha);
     const z = lerp(entity.prevZ, entity.z, alpha);
     mesh.position.set(x, y, z);
+    mesh.rotation.set(0, 0, 0);
     const grow = Math.min(1, entity.age * 8 + 0.2);
     if (entity.kind === 'slime') {
       mesh.scale.set(1.5 * grow * (1 + Math.sin(time * 4) * 0.05), 1.3 * grow * (1 - Math.sin(time * 4) * 0.08), 1.5 * grow);
@@ -122,6 +127,7 @@ export class ItemViews {
       const color = TRAIL[entity.kind];
       if (color) this.particles.emitGlow({ x, y, z, life: 0.3, size: 0.75, grow: 0.1, color, alpha: 0.6 });
     }
+    this.roll?.carry(mesh);
   }
 
   private acquire(entity: Entity): Mesh {
@@ -129,7 +135,6 @@ export class ItemViews {
     const mesh = pooled ?? createItemModel(entity.kind);
     if (!pooled) this.scene.add(mesh);
     mesh.visible = true;
-    mesh.rotation.set(0, 0, 0);
     this.entityMeshes.set(entity.id, { mesh, kind: entity.kind });
     return mesh;
   }

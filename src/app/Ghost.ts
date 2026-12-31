@@ -3,6 +3,7 @@ import { lerp, lerpAngle } from '../core/math';
 import { characterById } from '../data/characters';
 import { disposeTree } from '../render/geometry';
 import { KartModel } from '../render/kart/KartModel';
+import type { RoadRoll } from '../render/track/RoadRoll';
 import { SAMPLE_INTERVAL } from './GhostRecorder';
 import { GHOST_STRIDE, type GhostData } from './SaveData';
 
@@ -10,7 +11,7 @@ import { GHOST_STRIDE, type GhostData } from './SaveData';
 export class GhostPlayer {
   private readonly model: KartModel;
 
-  constructor(private readonly scene: Scene, private readonly data: GhostData, private readonly pace = 1) {
+  constructor(private readonly scene: Scene, private readonly data: GhostData, private readonly pace = 1, private readonly roll: RoadRoll | null = null) {
     this.model = new KartModel(characterById(data.character));
     this.model.makeGhost();
     scene.add(this.model.root);
@@ -27,7 +28,8 @@ export class GhostPlayer {
     const t = position - i;
     const at = (frame: number, k: number): number => frames[frame * GHOST_STRIDE + k];
     this.model.root.position.set(lerp(at(i, 0), at(i + 1, 0), t), lerp(at(i, 1), at(i + 1, 1), t), lerp(at(i, 2), at(i + 1, 2), t));
-    this.model.root.rotation.y = lerpAngle(at(i, 3), at(i + 1, 3), t);
+    this.model.root.rotation.set(0, lerpAngle(at(i, 3), at(i + 1, 3), t), 0);
+    this.roll?.carry(this.model.root);
   }
 
   dispose(): void {

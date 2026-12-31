@@ -1,4 +1,4 @@
-import { Color, Group, Scene, type Texture, type WebGLRenderTarget } from 'three';
+import { Color, Group, Scene, Vector3, type Texture, type WebGLRenderTarget } from 'three';
 import { Rng } from '../core/Rng';
 import { damp } from '../core/math';
 import type { RaceWorld } from '../sim/race/RaceWorld';
@@ -22,6 +22,8 @@ import { LOOKS } from './look';
 import { prefersCalm } from './motion';
 import type { Stage } from './Stage';
 import { createNoiseNormalTexture } from './textures';
+import { bendMeshes } from './track/bendGeometry';
+import { RoadRoll } from './track/RoadRoll';
 import { createBarriers } from './track/Barriers';
 import { createRoads } from './track/RoadMesh';
 import { TrackProps } from './track/TrackProps';
@@ -37,6 +39,8 @@ export class RaceView {
   readonly scene = new Scene();
   readonly cameraRig: CameraRig;
   readonly karts: readonly KartView[];
+  /** 這條賽道的翻滾路段；沒有時為 null。 */
+  readonly roll: RoadRoll | null;
   /** 鏡頭跟隨的車輛編號。 */
   focus: number;
   private readonly sky: Sky;
@@ -53,9 +57,12 @@ export class RaceView {
   private time = 0;
   private flash = 0;
   private speedStrength = 0;
+  private readonly shown = new Vector3();
 
   constructor(private readonly stage: Stage, world: RaceWorld) {
     const { track } = world;
+    const roll = RoadRoll.of(track);
+    this.roll = roll;
     const { theme } = track.def;
     const { quality } = stage;
     const look = LOOKS[theme.id];
@@ -70,24 +77,26 @@ export class RaceView {
     if (terrain) this.scene.add(terrain.mesh);
     this.water = terrain && theme.id === 'coral' ? new Water(theme, terrain, this.noise) : null;
     if (this.water) this.scene.add(this.water.mesh);
-    this.scene.add(this.sky.mesh, createRoads(track, theme, this.noise), createBarriers(track, theme));
+    const surfaces = [createRoads(track, theme, this.noise), createBarriers(track, theme)];
     this.props = new TrackProps(track, theme);
+    if (roll) [...surfaces, this.props.pads].forEach((group) => bendMeshes(group, roll));
+    this.scene.add(this.sky.mesh, ...surfaces);
     this.scene.add(this.props.group);
     const scenery = new Group();
     this.scene.add(scenery);
-    this.updateScenery = SCENERY[theme.id]({ group: scenery, track, theme, terrain, field, quality, rng: new Rng(20) });
+    this.updateScenery = SCENERY[theme.id]({ group: scenery, track, roll, theme, terrain, field, quality, rng: new Rng(20) });
 
-    this.particles = new Particles(this.scene, quality.particles);
-    this.skids = new SkidMarks(this.scene);
+    this.particles = new Particles(this.scene, quality.particles, roll);
+    this.skids = new SkidMarks(this.scene, roll);
     const calm = prefersCalm();
-    this.karts = world.karts.map((kart) => new KartView(kart, this.scene, this.particles, this.skids, calm ? CALM_SWAY : 1));
+    this.karts = world.karts.map((kart) => new KartView(kart, this.scene, this.particles, this.skids, calm ? CALM_SWAY : 1, roll));
     const dust = new Color(theme.ground).lerp(new Color('#ffffff'), 0.15);
     this.karts.forEach((view) => {
       view.dustColor = dust;
       view.model.rim = look.rim;
     });
-    this.items = new ItemViews(world, this.scene, theme, this.particles);
-    this.cameraRig = new CameraRig(stage.camera, track);
+    this.items = new ItemViews(world, this.scene, theme, this.particles, roll);
+    this.cameraRig = new CameraRig(stage.camera, track, roll);
     this.focus = world.player?.id ?? 0;
     this.unbindEffects = bindEventEffects({
       world, views: this.karts, particles: this.particles, camera: this.cameraRig, calm,
@@ -113,7 +122,7 @@ export class RaceView {
 
     const view = this.karts[this.focus];
     this.cameraRig.update(view.kart, view, alpha, dt);
-    const p = view.root.position;
+    const p = view.shownAt(this.shown);
     this.lighting.focus(p.x + Math.sin(view.yaw) * 22, p.y, p.z + Math.cos(view.yaw) * 22);
     this.fadeBlockers(view, dt);
     this.updateScreenEffects(dt);
@@ -122,7 +131,7 @@ export class RaceView {
   /** 追尾鏡頭與玩家之間的對手淡出，避免擋住前方。 */
   private fadeBlockers(focused: KartView, dt: number): void {
     const chasing = this.cameraRig.mode === 'chase';
-    const camera = this.stage.camera.position;
+    const camera = this.cameraRig.flatPosition;
     for (const view of this.karts) {
       const visible = !chasing || view === focused;
       view.fadeTo(visible ? 1 : occlusionOpacity(camera, focused.root.position, view.root.position), dt);

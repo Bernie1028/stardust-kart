@@ -2,7 +2,7 @@ import { Color, MeshStandardMaterial, TorusGeometry, Vector3, type BufferAttribu
 import { valueNoise } from '../../core/noise';
 import { bakeOcclusion, ball, box, capsule, cylinder, GeoBuilder, lathe } from '../geometry';
 import { withGrain } from '../surface';
-import { addBalloons, addBridgePillars, addTo, grassGeometry, rockGeometry } from './common';
+import { addBalloons, addBridgePillars, addDeckPortals, addTo, grassGeometry, rockGeometry } from './common';
 import { bushGeometry } from './foliage';
 import type { SceneryBuilder } from './index';
 import { scatter, type SceneryContext } from './scatter';
@@ -53,14 +53,14 @@ const spireGeometry = (seed: number): BufferGeometry => {
   return bakeOcclusion(weather(new GeoBuilder().add(lathe(outline, 13), '#ffffff').build(), seed, 0.9, 1.5), 0, 9, 0.6);
 };
 
-/** 橫跨賽道的天然石拱。 */
-const addArch = (ctx: SceneryContext, at: number): void => {
+/** 橫跨賽道的天然石拱；stretch 為高度倍率，上方有高架時要更高。 */
+const addArch = (ctx: SceneryContext, at: number, stretch = 1.15): void => {
   const { main } = ctx.track;
   const s = main.distanceAt(at);
   const i = main.indexAt(s);
   const half = main.hw[i] + main.shoulder + 4.5;
   // 內緣保留餘裕，風化擾動後仍不會侵入路面
-  const builder = new GeoBuilder().add(new TorusGeometry(half + 0.6, 3, 9, 34, Math.PI), '#ffffff', { scale: [1, 1.15, 1.25] });
+  const builder = new GeoBuilder().add(new TorusGeometry(half + 0.6, 3, 9, 34, Math.PI), '#ffffff', { scale: [1, stretch, 1.25] });
   for (const side of [-1, 1]) builder.add(lathe([[5.4, -6], [4.6, -2], [3.9, 1.5], [3, 3.5]], 13), '#ffffff', { at: [side * (half + 1), 0, 0] });
   const mesh = addTo(ctx, bakeOcclusion(weather(builder.build(), at, 0.8, 1.3), -2, 8, 0.62), 'rock', 0.95);
   const p = new Vector3();
@@ -85,8 +85,9 @@ export const buildCanyon: SceneryBuilder = (ctx) => {
   scatter(ctx, { geometry: grassGeometry('#8a6a35', '#e3c06a', 18, 0.8, 5), material: shrub, count: 2600, edge: [1.4, 34], scale: [0.7, 1.7], castShadow: false, maxSlope: 0.6 });
   scatter(ctx, { geometry: skullSign(), material: new MeshStandardMaterial({ vertexColors: true }), count: 14, edge: [2, 7], scale: [0.9, 1.2], maxSlope: 0.3 });
   addTrackside(ctx);
-  addArch(ctx, 3.1);
+  addArch(ctx, 3.1, 1.6);
   addArch(ctx, 13.4);
   addBridgePillars(ctx, '#a4603c', -4, 8);
+  addDeckPortals(ctx, '#a4603c', 9);
   return addBalloons(ctx, 7, 48);
 };
