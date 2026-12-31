@@ -1,53 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { SIM_DT } from '../src/core/FixedLoop';
-import { loopDelta, wrapAngle } from '../src/core/math';
-import { CHARACTERS } from '../src/data/characters';
+import { wrapAngle } from '../src/core/math';
 import { TRACKS } from '../src/data/tracks';
-import type { CharacterDef, TrackDef } from '../src/data/types';
-import { AiDriver } from '../src/sim/ai/AiDriver';
-import { neutralInput, type Kart } from '../src/sim/kart/Kart';
-import { applyBoost } from '../src/sim/kart/status';
-import { TUNING } from '../src/sim/kart/tuning';
 import { Track } from '../src/sim/track/Track';
-import { difficulty, makeWorld, record, runToEnd } from './helpers';
+import { driveRoute, type RouteOptions } from './driveRoute';
 
-export type Route = 'main' | 'branch';
-interface RouteOptions { readonly skill?: number; readonly drift?: boolean; readonly boostAtEntry?: boolean; readonly seed?: number; readonly character?: CharacterDef }
-
-/** 過了岔路口才使用加速，兩條路線都已走在自己的路面上。 */
-const BOOST_AT = 75;
-
-const forceRoute = (track: TrackDef, route: Route): TrackDef =>
-  ({ ...track, branches: track.branches.map((b) => ({ ...b, aiChance: route === 'branch' ? 1 : 0 })) });
-
-/** 單獨跑完全程，固定走主線或岔路。boostAtEntry 在兩條路線的同一位置使用加速道具，才能公平比較。 */
-export const driveRoute = (def: TrackDef, route: Route, { skill = 0.62, drift = true, boostAtEntry = false, seed = 2, character = CHARACTERS[1] }: RouteOptions = {}) => {
-  const world = makeWorld({ grid: [character], playerIndex: 0, seed }, forceRoute(def, route));
-  const player = world.player!;
-  const driver = new AiDriver(player, world, { ...difficulty('normal'), aiSkill: skill, aiDrift: drift ? 1 : 0 });
-  const input = neutralInput();
-  const walls = record(world, 'wallHit');
-  const tiers = record(world, 'driftTier');
-  const falls = record(world, 'fall');
-  const [branch] = world.track.branches;
-  let boostedLap = -1;
-  let branchTime = 0;
-  for (let t = 0; t < 300 && !player.finished; t += SIM_DT) {
-    driver.think(input, SIM_DT);
-    input.useItem = false;
-    const past = player.cursor.mainS - branch.fromS;
-    if (boostAtEntry && past > BOOST_AT && past < BOOST_AT + 20 && boostedLap !== player.lap) {
-      boostedLap = player.lap;
-      applyBoost(player, 'item', TUNING.itemBoost, world);
-    }
-    world.step(SIM_DT, input);
-    if (player.cursor.ribbon !== world.track.main) branchTime += SIM_DT;
-  }
-  return { finished: player.finished, time: player.finishTime, walls: walls.length, falls: falls.length, tiers: [1, 2, 3].map((n) => tiers.filter((e) => e.tier === n).length), branchTime };
-};
-
-/** 入口後這個距離兩條路已完全分開，可判斷車子走了哪一條。 */
-const CHECK_AT = 100;
 const MAX_ENTRY_ANGLE = Math.PI / 6;
 const MAX_OVERLAP_SECONDS = 1;
 /** 每圈都完整走過岔路時的最短秒數。 */
@@ -76,66 +32,6 @@ describe.each(TRACKS.map((t) => [t.name, t] as const))('%s 的岔路', (_name, d
     expect(gain).toBeGreaterThan(GAIN_RANGE[0]);
     expect(gain).toBeLessThan(GAIN_RANGE[1]);
   });
-});
-
-describe('電腦車手在霓虹天際很少掉出賽道', () => {
-  const neon = TRACKS.find((track) => track.id === 'neon-skyway')!;
-
-  test.each([['easy'], ['normal'], ['hard']] as const)('難度 %s：八車比賽平均每場不到一次', (level) => {
-    const seeds = [1, 2, 3, 4, 5, 6];
-    const falls = seeds.reduce((sum, seed) => {
-      const world = makeWorld({ seed, difficulty: difficulty(level) }, neon);
-      const events = record(world, 'fall');
-      runToEnd(world);
-      return sum + events.length;
-    }, 0);
-    expect(falls).toBeLessThan(seeds.length);
-  });
-
-  test('每位角色獨自甩尾過彎，都不會從沒有護欄的內側衝出去', () => {
-    const falls = CHARACTERS.flatMap((character) => [1, 2, 3].map((seed) => driveRoute(neon, 'main', { seed, character }).falls));
-    expect(falls.reduce((sum, n) => sum + n)).toBe(0);
-  });
-});
-
-const MIN_MISSES = 3;
-
-/** 八車完整比賽：統計走完岔路的比例，以及剛過路口還留在主線的車撞牆的次數。 */
-const packStats = (def: TrackDef, aiChance: number) => {
-  let entries = 0;
-  let passes = 0;
-  let wallHits = 0;
-  for (const seed of [1, 2, 3]) {
-    const world = makeWorld({ seed }, { ...def, branches: def.branches.map((b) => ({ ...b, aiChance })) });
-    const [branch] = world.track.branches;
-    const pastFork = (kart: Kart): number => loopDelta(branch.fromS, kart.cursor.mainS, world.track.length);
-    world.events.on('wallHit', (e) => {
-      const kart = world.karts[e.kart];
-      if (kart.cursor.ribbon === world.track.main && pastFork(kart) > 30 && pastFork(kart) < 90) wallHits++;
-    });
-    const before = world.karts.map(pastFork);
-    for (let t = 0; t < 300 && world.phase !== 'finished'; t += SIM_DT) {
-      world.step(SIM_DT, neutralInput());
-      world.karts.forEach((kart, i) => {
-        const past = pastFork(kart);
-        if (before[i] < CHECK_AT && before[i] > 0 && past >= CHECK_AT) {
-          passes++;
-          if (kart.cursor.ribbon === branch.ribbon) entries++;
-        }
-        before[i] = past;
-      });
-    }
-  }
-  // 幾乎沒有車錯過時，單一次擦牆不足以代表「一直轉向」
-  return { rate: entries / passes, wallsPerMiss: wallHits / Math.max(MIN_MISSES, passes - entries) };
-};
-
-test.each(TRACKS.map((t) => [t.name, t] as const))('%s：車群中的對手大多照自己的打算選路', (_name, def) => {
-  expect(packStats(def, 0).rate).toBeLessThan(0.1);
-  const eager = packStats(def, 1);
-  expect(eager.rate).toBeGreaterThan(0.6);
-  // 錯過入口就該放棄，不能對著隔牆一直轉向
-  expect(eager.wallsPerMiss).toBeLessThan(1);
 });
 
 /** 岔路報表：ROUTE=1 npx vitest run --disable-console-intercept --reporter=verbose tests/route.test.ts */
