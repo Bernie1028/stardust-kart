@@ -73,7 +73,7 @@ export class Game {
   /** onFatal 在遊戲無法繼續時呼叫一次，由外層顯示訊息。 */
   constructor(private readonly elements: GameElements, private readonly onFatal: () => void) {
     const { settings } = this.save.state;
-    this.audio = new GameAudio(() => new AudioEngine(settings.music, settings.sfx));
+    this.audio = new GameAudio(() => new AudioEngine(settings.music, settings.sfx, this.mode.isTouchDevice ? 'balanced' : 'interactive'));
     this.input.autoAccelerate = settings.autoAccelerate;
     this.haptics.enabled = settings.haptics;
     this.icons = createIcons();

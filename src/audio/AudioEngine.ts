@@ -1,4 +1,5 @@
 import type { InstrumentRack } from './music/instruments';
+import { NoteBank } from './music/NoteBank';
 import { Sequencer } from './music/Sequencer';
 import { SONGS } from './music/songs';
 import type { SongId } from './music/types';
@@ -6,6 +7,8 @@ import { PlaybackKeeper } from './PlaybackKeeper';
 
 const LOOKAHEAD = 0.25;
 const FADE = 0.35;
+/** 保留最近幾首的音符庫；每首約 5 到 13 MB。 */
+const MAX_BANKS = 3;
 /** 混音基準：音效需要清楚蓋過配樂。 */
 const MUSIC_LEVEL = 0.72;
 const SFX_LEVEL = 1.7;
@@ -41,8 +44,14 @@ export const limitPeaks = (limiter: DynamicsCompressorNode): void => {
 /** 抵消壓縮器自動補償的增益，並為瞬間峰值留餘裕。 */
 export const LIMITER_TRIM = 0.8;
 
-/** 建立樂器輸出與空間效果，供即時播放與離線分析共用。 */
-export const createRack = (context: BaseAudioContext, output: AudioNode, noise: AudioBuffer): InstrumentRack => {
+interface LiveRack extends InstrumentRack {
+  readonly output: GainNode;
+  /** 停止殘響與延遲的運算；延遲會自我回授，不主動拆開就可能一直占用資源。 */
+  dispose(): void;
+}
+
+/** 建立樂器輸出與空間效果。 */
+const createRack = (context: BaseAudioContext, output: GainNode, noise: AudioBuffer): LiveRack => {
   const send = context.createGain();
   const reverb = context.createConvolver();
   reverb.buffer = createImpulse(context, 1.6);
@@ -57,7 +66,8 @@ export const createRack = (context: BaseAudioContext, output: AudioNode, noise: 
   echo.gain.value = 0.22;
   send.connect(delay).connect(feedback).connect(delay);
   delay.connect(echo).connect(output);
-  return { context, output, send, noise };
+  const dispose = (): void => [output, send, reverb, wet, delay, feedback, echo].forEach((node) => node.disconnect());
+  return { context, output, send, noise, dispose };
 };
 
 /** 音訊總控：混音匯流排、音量與配樂播放。 */
@@ -73,11 +83,13 @@ export class AudioEngine {
   private readonly musicDuck: GainNode;
   private readonly musicPause: GainNode;
   private sequencer: Sequencer | null = null;
-  private songOutput: GainNode | null = null;
+  private readonly banks = new Map<SongId, NoteBank>();
+  private rack: LiveRack | null = null;
   private currentSong: SongId | null = null;
 
-  constructor(musicVolume: number, sfxVolume: number) {
-    this.context = new AudioContext({ latencyHint: 'interactive' });
+  /** 手機運算較慢，latencyHint 用 balanced 換取較大的緩衝，避免聲音中斷。 */
+  constructor(musicVolume: number, sfxVolume: number, latencyHint: AudioContextLatencyCategory = 'interactive') {
+    this.context = new AudioContext({ latencyHint });
     this.keeper = new PlaybackKeeper(this.context);
     const limiter = this.context.createDynamicsCompressor();
     limitPeaks(limiter);
@@ -142,17 +154,28 @@ export class AudioEngine {
     if (id === this.currentSong) return;
     this.currentSong = id;
     const now = this.context.currentTime;
-    const previous = this.songOutput;
+    const previous = this.rack;
     if (previous) {
-      previous.gain.setTargetAtTime(0, now, FADE / 3);
-      window.setTimeout(() => previous.disconnect(), 2500);
+      previous.output.gain.setTargetAtTime(0, now, FADE / 3);
+      window.setTimeout(() => previous.dispose(), 2500);
     }
     this.sequencer = null;
-    this.songOutput = null;
+    this.rack = null;
     if (!id) return;
-    this.songOutput = this.context.createGain();
-    this.songOutput.connect(this.musicBus);
-    this.sequencer = new Sequencer(createRack(this.context, this.songOutput, this.noise), SONGS[id], now + delay);
+    const output = this.context.createGain();
+    output.connect(this.musicBus);
+    this.rack = createRack(this.context, output, this.noise);
+    this.sequencer = new Sequencer(this.rack, SONGS[id], now + delay, this.bankOf(id));
+  }
+
+  private bankOf(id: SongId): NoteBank {
+    const bank = this.banks.get(id) ?? new NoteBank(this.context.sampleRate, this.noise, SONGS[id]);
+    // 重新放入以維持最近使用的順序
+    this.banks.delete(id);
+    this.banks.set(id, bank);
+    if (this.banks.size > MAX_BANKS) this.banks.delete([...this.banks.keys()][0]);
+    void bank.prepare();
+    return bank;
   }
 
   setTempo(scale: number): void {

@@ -1,6 +1,16 @@
 import { midiToFrequency } from './theory';
 import type { LeadVoice } from './types';
 
+type Voice = LeadVoice | 'bass' | 'arp' | 'stab' | 'pad' | 'pluck';
+
+/** 一個音符或和弦；時間單位為秒。 */
+export interface Note {
+  readonly voice: Voice;
+  readonly midis: readonly number[];
+  readonly duration: number;
+  readonly gain: number;
+}
+
 /** 可在即時或離線 AudioContext 上使用的樂器組。 */
 export interface InstrumentRack {
   readonly context: BaseAudioContext;
@@ -114,9 +124,7 @@ const LEADS: Readonly<Record<LeadVoice, LeadPlayer>> = {
   },
 };
 
-export const playLead = (rack: InstrumentRack, voice: LeadVoice, midi: number, options: VoiceOptions): void => LEADS[voice](rack, midi, options);
-
-export const playBass = (rack: InstrumentRack, midi: number, options: VoiceOptions): void => {
+const playBass = (rack: InstrumentRack, midi: number, options: VoiceOptions): void => {
   const { time, duration } = options;
   const f = midiToFrequency(midi);
   const node = envelope(rack, options, 0.005, 0.06, 0.65, 0);
@@ -125,7 +133,7 @@ export const playBass = (rack: InstrumentRack, midi: number, options: VoiceOptio
   oscillator(rack, 'triangle', f, 0, time, time + duration + 0.12, node, 0.8);
 };
 
-export const playChord = (rack: InstrumentRack, voice: 'stab' | 'pad' | 'pluck', notes: readonly number[], options: VoiceOptions): void => {
+const playChord = (rack: InstrumentRack, voice: 'stab' | 'pad' | 'pluck', notes: readonly number[], options: VoiceOptions): void => {
   const { time, duration, gain } = options;
   const each = gain / Math.sqrt(notes.length);
   if (voice === 'pad') {
@@ -140,7 +148,7 @@ export const playChord = (rack: InstrumentRack, voice: 'stab' | 'pad' | 'pluck',
   for (const midi of notes) oscillator(rack, voice === 'stab' ? 'square' : 'sawtooth', midiToFrequency(midi), 0, time, time + 0.35, filter, 0.5);
 };
 
-export const playArp = (rack: InstrumentRack, midi: number, options: VoiceOptions): void => {
+const playArp = (rack: InstrumentRack, midi: number, options: VoiceOptions): void => {
   const node = envelope(rack, { ...options, duration: 0.05 }, 0.003, 0.14, 0.6, 0.35);
   const filter = lowpass(rack, node, options.time, 3400, 1100, 0.12, 2);
   oscillator(rack, 'square', midiToFrequency(midi), 0, options.time, options.time + 0.25, filter, 0.6);
@@ -175,3 +183,28 @@ export const playSnare = (rack: InstrumentRack, time: number, gain: number): voi
 
 export const playHat = (rack: InstrumentRack, time: number, gain: number): void => noiseHit(rack, time, gain, 0.035, 'highpass', 7800);
 export const playCrash = (rack: InstrumentRack, time: number, gain: number): void => noiseHit(rack, time, gain, 0.9, 'highpass', 5200, 0.3);
+
+/** 送往殘響與延遲的比例，需與各音色 envelope 的 sendLevel 相同。 */
+export const SEND_LEVEL: Readonly<Record<Voice, number>> = {
+  marimba: 0.22, bell: 0.5, epiano: 0.28, brass: 0.24, saw: 0.36, bass: 0, arp: 0.35, stab: 0.16, pad: 0.5, pluck: 0.16,
+};
+
+/** 音量歸零後才結束的餘音（秒）。 */
+const TAIL: Readonly<Record<Voice, number>> = {
+  marimba: 0.54, bell: 1.42, epiano: 0.4, brass: 0.2, saw: 0.3, bass: 0.12, arp: 0.25, stab: 0.35, pad: 0.6, pluck: 0.35,
+};
+export const noteSeconds = ({ voice, duration }: Note): number => duration + TAIL[voice];
+
+/** 音色隨力度改變的樂器；其餘只差在音量。 */
+const isVelocitySensitive = (voice: Voice): boolean => voice === 'epiano';
+/** 聲音相同（最多只差音量）的音符有相同的鍵。 */
+export const noteKey = ({ voice, midis, duration, gain }: Note): string => [voice, midis.join('+'), duration.toFixed(4), isVelocitySensitive(voice) ? gain.toFixed(4) : ''].join('|');
+
+/** 以振盪器即時合成一個音符。 */
+export const playNote = (rack: InstrumentRack, { voice, midis, duration, gain }: Note, time: number): void => {
+  const options = { time, duration, gain };
+  if (voice === 'bass') playBass(rack, midis[0], options);
+  else if (voice === 'arp') playArp(rack, midis[0], options);
+  else if (voice === 'stab' || voice === 'pad' || voice === 'pluck') playChord(rack, voice, midis, options);
+  else LEADS[voice](rack, midis[0], options);
+};

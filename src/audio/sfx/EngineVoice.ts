@@ -4,6 +4,8 @@ import type { AudioEngine } from '../AudioEngine';
 const IDLE_FREQUENCY = 46;
 const GEARS = 4;
 const SMOOTH = 0.045;
+/** 音量歸零這麼久（秒）後停止運算，聽不到的引擎不占用資源。 */
+const SLEEP_AFTER = 0.4;
 
 export interface EngineState {
   /** 0 到 1.5 左右的速度比例 */
@@ -23,6 +25,8 @@ export class EngineVoice {
   private readonly filter: BiquadFilterNode;
   private readonly gain: GainNode;
   private readonly panner: StereoPannerNode;
+  private silentSince = Infinity;
+  private isConnected = true;
 
   constructor(private readonly audio: AudioEngine, private readonly character: number) {
     const { context } = audio;
@@ -47,6 +51,8 @@ export class EngineVoice {
 
   update({ speed, throttle, boosting, airborne, volume, pan, pitch = 1 }: EngineState): void {
     const now = this.audio.context.currentTime;
+    this.sleepWhenSilent(volume, now);
+    if (!this.isConnected) return;
     const position = clamp(speed, 0, 0.999) * GEARS;
     const gear = Math.floor(position);
     const rpm = 0.32 + (position - gear) * 0.5 + gear * 0.17;
@@ -56,6 +62,19 @@ export class EngineVoice {
     this.filter.frequency.setTargetAtTime(340 + rpm * 1100 + (throttle ? 520 : 0) + (boosting ? 900 : 0), now, SMOOTH);
     this.gain.gain.setTargetAtTime(volume * (throttle ? 0.1 : 0.06), now, SMOOTH);
     this.panner.pan.setTargetAtTime(pan, now, SMOOTH);
+  }
+
+  private sleepWhenSilent(volume: number, now: number): void {
+    if (volume > 0) {
+      this.silentSince = Infinity;
+      if (!this.isConnected) this.panner.connect(this.audio.raceBus);
+      this.isConnected = true;
+      return;
+    }
+    this.silentSince = Math.min(this.silentSince, now);
+    if (!this.isConnected || now - this.silentSince < SLEEP_AFTER) return;
+    this.panner.disconnect();
+    this.isConnected = false;
   }
 
   dispose(): void {
