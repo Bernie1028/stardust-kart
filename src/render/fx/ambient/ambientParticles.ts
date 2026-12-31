@@ -31,8 +31,8 @@ export interface AmbientStyle {
   readonly tumbling?: boolean;
 }
 
-const COMMON = /* glsl */ `
-float hash1(float n) { return fract(sin(n * 91.7) * 43758.5453); }
+/** 車輛氣流把位置 p 推開多少；使用的著色器需宣告 uWakeFrom、uWakeTo。 */
+export const WAKE_GLSL = /* glsl */ `
 vec3 wakePush(vec3 p) {
   vec3 push = vec3(0.0);
   for (int i = 0; i < ${WAKE_COUNT}; i++) {
@@ -47,7 +47,11 @@ vec3 wakePush(vec3 p) {
     push += (normalize(away + vec3(0.0, 0.4, 0.0)) * 1.5 + cross(along, away) * 0.7 + along * 0.8) * force;
   }
   return push;
-}
+}`;
+
+const COMMON = /* glsl */ `
+float hash1(float n) { return fract(sin(n * 91.7) * 43758.5453); }
+${WAKE_GLSL}
 /** 讓固定數量的粒子永遠圍繞鏡頭，超出範圍就從另一側出現。 */
 vec3 aroundCamera(vec3 at, float box) { return mod(at - cameraPosition, box) - box * 0.5 + cameraPosition; }
 /** 粒子靠近範圍邊緣時淡出，看不出循環。 */

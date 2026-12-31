@@ -15,6 +15,7 @@ import { speedBlur } from './fx/speedBlur';
 import { disposeTree } from './geometry';
 import { ItemViews } from './items/ItemViews';
 import { KartView } from './kart/KartView';
+import { paletteFor } from './kart/tyreSpray';
 import { occlusionOpacity } from './kart/occlusion';
 import { SCENERY, type SceneryUpdate } from './scenery';
 import { windTime } from './scenery/wind';
@@ -22,7 +23,7 @@ import { LOOKS } from './look';
 import { prefersCalm } from './motion';
 import type { Stage } from './Stage';
 import { THEME_TRAITS } from './traits';
-import { resetAmbientMotion, updateAmbientMotion } from './fx/ambient/motion';
+import { resetAmbientMotion, updateAmbientMotion, type WakeSource } from './fx/ambient/motion';
 import { createNoiseNormalTexture } from './textures';
 import { bendMeshes } from './track/bendGeometry';
 import { RoadRoll } from './track/RoadRoll';
@@ -64,6 +65,7 @@ export class RaceView {
   private flash = 0;
   private speedStrength = 0;
   private readonly shown = new Vector3();
+  private readonly wakeAt = new Vector3();
 
   constructor(private readonly stage: Stage, private readonly world: RaceWorld) {
     const { track } = world;
@@ -92,18 +94,19 @@ export class RaceView {
     this.scene.add(this.props.group, this.mechanics.group);
     const scenery = new Group();
     this.scene.add(scenery);
-    this.updateScenery = SCENERY[theme.id]({ group: scenery, track, roll, theme, terrain, field, quality, rng: new Rng(20) });
+    const calm = prefersCalm();
+    this.updateScenery = SCENERY[theme.id]({ group: scenery, track, roll, theme, terrain, field, quality, rng: new Rng(20), calm });
 
     resetAmbientMotion();
-    this.particles = new Particles(this.scene, quality.particles, roll, traits.richSmoke);
+    this.particles = new Particles(this.scene, quality.particles, roll);
     this.animals = new AnimalViews(world.animals, track, terrain, this.particles);
     this.scene.add(this.animals.group);
     this.skids = new SkidMarks(this.scene, roll);
-    const calm = prefersCalm();
     this.karts = world.karts.map((kart) => new KartView(kart, this.scene, this.particles, this.skids, calm ? CALM_SWAY : 1, roll));
     const dust = new Color(theme.ground).lerp(new Color('#ffffff'), 0.15);
+    const palette = paletteFor(theme.id, dust);
     this.karts.forEach((view) => {
-      view.dustColor = dust;
+      view.setGround(track, palette, quality.density);
       view.model.rim = look.rim;
     });
     this.items = new ItemViews(world, this.scene, theme, this.particles, roll);
@@ -136,10 +139,16 @@ export class RaceView {
     const view = this.karts[this.focus];
     this.cameraRig.update(view.kart, view, alpha, dt);
     const p = view.shownAt(this.shown);
-    updateAmbientMotion(this.stage.camera.position, this.world.karts, dt);
+    updateAmbientMotion(this.stage.camera.position, this.karts.map((kart) => this.wakeOf(kart)), dt);
     this.lighting.focus(p.x + Math.sin(view.yaw) * 22, p.y, p.z + Math.cos(view.yaw) * 22);
     this.fadeBlockers(view, dt);
     this.updateScreenEffects(dt);
+  }
+
+  /** 氣流取畫面上的位置，翻滾路段才會跟著車走。 */
+  private wakeOf(view: KartView): WakeSource {
+    const { x, y, z } = view.shownAt(this.wakeAt);
+    return { x, y, z, speed: view.kart.speed };
   }
 
   /** 追尾鏡頭與玩家之間的對手淡出，避免擋住前方。 */

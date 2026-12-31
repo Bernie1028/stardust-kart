@@ -3,16 +3,17 @@ import { clamp, damp, lerp, lerpAngle, wrapAngle } from '../../core/math';
 import type { BoostKind } from '../../sim/events';
 import type { Kart } from '../../sim/kart/Kart';
 import { TUNING } from '../../sim/kart/tuning';
+import type { Track } from '../../sim/track/Track';
 import type { Particles } from '../fx/Particles';
 import type { SkidMarks } from '../fx/SkidMarks';
 import type { RoadRoll } from '../track/RoadRoll';
 import { ContactShadow } from './ContactShadow';
 import { ImpactSway, toLocal, type Direction } from './ImpactSway';
 import { KartModel } from './KartModel';
+import { puffOn, spacingFor, TyreSpray, type Palette } from './tyreSpray';
 
 /** 甩尾集氣各階段的火花顏色：未集滿、一階、二階、三階。 */
 export const DRIFT_COLORS = [new Color(1.4, 1.2, 0.8), new Color(0.25, 1.1, 3.2), new Color(3.4, 1.35, 0.15), new Color(3.1, 0.4, 3.3)] as const;
-const SMOKE = new Color(0.82, 0.84, 0.9);
 const DRIFT_VISUAL_YAW = 0.34;
 const SPIN_TURNS = 2;
 
@@ -76,6 +77,7 @@ export class KartView {
   boostKind: BoostKind | null = null;
   private wasDrifting = false;
   private readonly sway: ImpactSway;
+  private ground: { readonly track: Track; readonly palette: Palette; readonly spray: TyreSpray } | null = null;
 
   constructor(readonly kart: Kart, private readonly scene: Scene, private readonly particles: Particles, private readonly skids: SkidMarks, motion = 1, private readonly roll: RoadRoll | null = null) {
     this.sway = new ImpactSway(motion);
@@ -194,6 +196,7 @@ export class KartView {
     if (kart.prism > 0) this.model.setAura(this.aura.setHSL((time * 1.4) % 1, 1, 0.5), kart.prism < 1.5 ? 0.25 + 0.35 * Math.abs(Math.sin(time * 10)) : 0.75);
     else this.model.setAura(this.aura.set(0, 0, 0), 0);
     this.drawSkids();
+    this.drawSpray();
 
     // 粒子以固定頻率產生，數量不隨螢幕更新率改變
     this.emitTimer += dt;
@@ -217,6 +220,19 @@ export class KartView {
     });
   }
 
+  /** 後輪沿途揚起的煙塵，種類依路面而定。 */
+  private drawSpray(): void {
+    const { kart, ground } = this;
+    if (!ground) return;
+    const rolling = kart.grounded && kart.speed > 6 && kart.comet <= 0;
+    const puff = rolling ? puffOn(ground.palette, ground.track.surfaceAt(kart.cursor), kart.driftDir !== 0) : null;
+    const { x: px, y, z: pz } = this.root.position;
+    [-0.85, 0.85].forEach((side, wheel) => {
+      const [x, z] = puff ? this.toWorld(side, -0.9, this.root.rotation.y) : [px, pz];
+      ground.spray.trace(wheel, x, y, z, puff, kart.speed, this.opacity);
+    });
+  }
+
   private emitParticles(): void {
     const { kart, particles } = this;
     const p = this.root.position;
@@ -233,11 +249,10 @@ export class KartView {
         for (let i = 0; i < count; i++) {
           particles.emitGlow({
             x: x + jitter(0.2), y: p.y + 0.12, z: z + jitter(0.2), vx: backX * (4 + Math.random() * 6) + jitter(5), vy: 1.5 + Math.random() * 3.5,
-            vz: backZ * (4 + Math.random() * 6) + jitter(5), life: 0.2 + Math.random() * 0.25, size: 0.1 + kart.driftTier * 0.03, color, gravity: 13, stretch: 0.35,
+            vz: backZ * (4 + Math.random() * 6) + jitter(5), life: 0.2 + Math.random() * 0.25, size: kart.driftTier > 0 ? 0.1 + kart.driftTier * 0.03 : 0.055, color, gravity: 13, stretch: 0.35,
           });
         }
         if (kart.driftTier > 0) particles.emitGlow({ x, y: p.y + 0.18, z, life: 0.07, size: 0.75 + kart.driftTier * 0.16, color, alpha: 0.5 });
-        if (Math.random() < 0.45) particles.emitSmoke({ x, y: p.y + 0.2, z, vx: jitter(1.5), vy: 0.9, vz: jitter(1.5), life: 0.55, size: 0.5, grow: 3.2, color: SMOKE, alpha: 0.22, drag: 1 });
       }
     }
     if (kart.comet > 0) this.emitComet(jitter);
@@ -245,16 +260,12 @@ export class KartView {
       particles.emitGlow({ x: p.x + jitter(2), y: p.y + 0.3 + Math.random() * 1.6, z: p.z + jitter(2), vy: 1, life: 0.5, size: 0.28, grow: 0.2, color: this.aura.clone().multiplyScalar(3) });
     }
     if (kart.stall > 0) particles.emitSmoke({ x: p.x + backX, y: p.y + 0.6, z: p.z + backZ, vx: jitter(2), vy: 2, vz: jitter(2), life: 0.8, size: 0.7, grow: 3, color: new Color(0.15, 0.15, 0.18), alpha: 0.5 });
-    const { ribbon, index, u, lateral } = kart.cursor;
-    const offroad = kart.grounded && Math.abs(lateral) > ribbon.value(ribbon.hw, index, u) && kart.speed > 6;
-    if (offroad || (ribbon.surface === 'dirt' && kart.grounded && kart.speed > 10)) {
-      const [x, z] = this.toWorld(jitter(1.8), -0.9, heading);
-      particles.emitSmoke({ x, y: p.y + 0.15, z, vx: backX * 2 + jitter(3), vy: 1.6 + Math.random() * 2, vz: backZ * 2 + jitter(3), life: 0.6, size: 0.45, grow: 3, color: this.dustColor, alpha: 0.4, gravity: 2, drag: 1.4 });
-    }
   }
 
-  /** 由場景主題設定揚塵顏色。 */
-  dustColor = new Color('#d9b98a');
+  /** 由場景設定腳下的賽道與揚塵種類；未設定時不揚塵。 */
+  setGround(track: Track, palette: Palette, density: number): void {
+    this.ground = { track, palette, spray: new TyreSpray(this.particles, spacingFor(density)) };
+  }
 
   private emitComet(jitter: (n: number) => number): void {
     const p = this.root.position;

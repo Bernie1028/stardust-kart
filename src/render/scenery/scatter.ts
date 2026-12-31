@@ -17,6 +17,8 @@ export interface SceneryContext {
   readonly field: RoadField;
   readonly quality: QualityPreset;
   readonly rng: Rng;
+  /** 玩家要求減少動態效果。 */
+  readonly calm: boolean;
 }
 
 export interface ScatterOptions {

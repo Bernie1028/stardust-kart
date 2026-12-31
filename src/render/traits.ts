@@ -25,23 +25,21 @@ export interface ThemeTraits {
   readonly fence: boolean;
   /** 水面在各種表面投下流動的光紋。 */
   readonly caustics: boolean;
-  /** 煙塵粒子帶有翻騰的細節與受光。 */
-  readonly richSmoke: boolean;
   /** 沒有空氣：太陽周圍沒有光暈。 */
   readonly airless: boolean;
   readonly road: RoadStyle;
 }
 
 const ASPHALT: RoadStyle = { pattern: 'asphalt', metalness: 0, bump: 0.35, dust: 0.8, puddles: 0, grain: 'asphalt' };
-const GROUNDED: ThemeTraits = { floating: false, litRails: false, fence: false, caustics: false, richSmoke: false, airless: false, road: ASPHALT };
+const GROUNDED: ThemeTraits = { floating: false, litRails: false, fence: false, caustics: false, airless: false, road: ASPHALT };
 
 export const THEME_TRAITS: Readonly<Record<ThemeId, ThemeTraits>> = {
   coral: GROUNDED,
   canyon: GROUNDED,
   aurora: { ...GROUNDED, litRails: true },
   neon: { ...GROUNDED, floating: true, litRails: true, road: { pattern: 'asphalt', metalness: 0.35, bump: 0.1, dust: 0, puddles: 0.13, grain: 'wetAsphalt' } },
-  meadow: { ...GROUNDED, fence: true, richSmoke: true, road: { ...ASPHALT, pattern: 'brick', dust: 0.35 } },
-  abyss: { ...GROUNDED, caustics: true, richSmoke: true, road: { ...ASPHALT, pattern: 'slab', dust: 0.95 } },
-  clockwork: { ...GROUNDED, floating: true, richSmoke: true, road: { pattern: 'plate', metalness: 0.6, bump: 0.16, dust: 0, puddles: 0.06, grain: 'wetAsphalt' } },
-  orbit: { ...GROUNDED, floating: true, litRails: true, richSmoke: true, road: { pattern: 'panel', metalness: 0.1, bump: 0.06, dust: 0, puddles: 0, grain: 'hull' }, airless: true },
+  meadow: { ...GROUNDED, fence: true, road: { ...ASPHALT, pattern: 'brick', dust: 0.35 } },
+  abyss: { ...GROUNDED, caustics: true, road: { ...ASPHALT, pattern: 'slab', dust: 0.95 } },
+  clockwork: { ...GROUNDED, floating: true, road: { pattern: 'plate', metalness: 0.6, bump: 0.16, dust: 0, puddles: 0.06, grain: 'wetAsphalt' } },
+  orbit: { ...GROUNDED, floating: true, litRails: true, road: { pattern: 'panel', metalness: 0.1, bump: 0.06, dust: 0, puddles: 0, grain: 'hull' }, airless: true },
 };

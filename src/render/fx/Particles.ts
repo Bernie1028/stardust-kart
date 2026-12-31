@@ -18,22 +18,33 @@ export interface ParticleSpawn {
   stretch?: number;
 }
 
+/** 煙塵深度往鏡頭移近的距離，為粒子大小的倍率。 */
+const SMOKE_LEAN = 0.8;
+
 const VERTEX = /* glsl */ `
+#define NEAR 0.35
 attribute vec3 aOffset; attribute vec4 aColor; attribute vec4 aMotion;
+uniform float uLean;
 varying vec2 vUv; varying vec4 vColor; varying vec3 vAt;
 void main() {
   vUv = uv; vColor = aColor; vAt = aOffset;
   vec4 center = viewMatrix * vec4(aOffset, 1.0);
   vec2 corner = position.xy * aMotion.w;
   vec3 velocity = mat3(viewMatrix) * aMotion.xyz;
-  float speed = length(velocity.xy);
+  // 透視下的移動方向：朝鏡頭飛來的火花會由畫面中心往外拉長，而不是一個圓點
+  vec2 slide = velocity.xy - center.xy * velocity.z / min(center.z, -0.5);
+  float speed = min(length(slide), 9.0);
   if (speed > 0.01) {
-    vec2 dir = velocity.xy / speed;
+    vec2 dir = normalize(slide);
     // 只旋轉不鏡射，否則會變成背面而不顯示
-    corner = dir * corner.y * (1.0 + speed) + vec2(dir.y, -dir.x) * corner.x;
+    corner = dir * corner.y * (1.0 + speed) + vec2(dir.y, -dir.x) * corner.x / (1.0 + speed * 0.4);
   }
   center.xy += corner;
   gl_Position = projectionMatrix * center;
+  // NEAR 略遠於鏡頭近平面，超過就會整片消失
+  // 只把深度往鏡頭移近，貼地的煙塵才不會被路面切出一條直線
+  vec4 nearer = projectionMatrix * vec4(center.xy, min(center.z + aMotion.w * uLean, -NEAR), 1.0);
+  gl_Position.z = nearer.z / nearer.w * gl_Position.w;
 }`;
 
 const FRAGMENT = /* glsl */ `
@@ -46,7 +57,7 @@ void main() {
 }`;
 
 /** 帶翻騰細節的煙塵：邊緣先散開，頂部受光、底部較暗。以粒子位置取樣雜訊，移動時內部會跟著流動。 */
-const RICH_SMOKE = /* glsl */ `
+const SMOKE_FRAGMENT = /* glsl */ `
 varying vec2 vUv; varying vec4 vColor; varying vec3 vAt;
 float smokeHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float smokeNoise(vec2 p) {
@@ -98,7 +109,7 @@ class ParticlePool {
     this.geometry.setAttribute('aMotion', this.motion);
     this.state = new Float32Array(capacity * ParticlePool.STRIDE);
     this.mesh = new Mesh(this.geometry, new ShaderMaterial({
-      vertexShader: VERTEX, fragmentShader, transparent: true, depthWrite: false, blending: additive ? AdditiveBlending : NormalBlending,
+      uniforms: { uLean: { value: additive ? 0 : SMOKE_LEAN } }, vertexShader: VERTEX, fragmentShader, transparent: true, depthWrite: false, blending: additive ? AdditiveBlending : NormalBlending,
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = additive ? 21 : 20;
@@ -175,9 +186,9 @@ export class Particles {
   private readonly smoke: ParticlePool;
   private readonly frame = new Matrix4();
 
-  constructor(scene: Scene, capacity: number, private readonly roll: RoadRoll | null = null, richSmoke = false) {
+  constructor(scene: Scene, capacity: number, private readonly roll: RoadRoll | null = null) {
     this.glow = new ParticlePool(capacity, true);
-    this.smoke = new ParticlePool(Math.round(capacity * 0.6), false, richSmoke ? RICH_SMOKE : FRAGMENT);
+    this.smoke = new ParticlePool(Math.round(capacity * 0.6), false, SMOKE_FRAGMENT);
     scene.add(this.smoke.mesh, this.glow.mesh);
   }
 

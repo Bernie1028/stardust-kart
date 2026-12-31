@@ -1,5 +1,8 @@
 import { DoubleSide, MeshStandardMaterial, Vector3 } from 'three';
 import type { BufferGeometry } from 'three';
+import { WATER_LEVEL } from '../environment/Water';
+import { createAmbientParticles, type Emitter } from '../fx/ambient/ambientParticles';
+import { seaGlints, surf } from '../fx/ambient/weather';
 import { ball, box, cone, cylinder, GeoBuilder, lathe, torus } from '../geometry';
 import { withGrain } from '../surface';
 import { addBalloons, addBridgePillars, addTo, grassGeometry, rockGeometry } from './common';
@@ -7,7 +10,31 @@ import { bushGeometry, palmGeometry } from './foliage';
 import type { SceneryBuilder } from './index';
 import { scatter, type SceneryContext } from './scatter';
 import { addTrackside } from './trackside';
+import { particleShare } from './weather';
 import { createWindMaterial } from './wind';
+
+/** 浪花沿堤岸的間距，以及離護欄外緣的距離（公尺）。 */
+const SURF_SPACING = 13;
+const SURF_OFFSET = 0.9;
+/** 路面高出水面超過此距離時，浪花打不上來。 */
+const SURF_REACH = 5.2;
+
+/** 堤岸外就是海水的位置；浪花由護欄外側拋起，朝海面散落。 */
+export const surfSpots = ({ track, terrain }: Pick<SceneryContext, 'track' | 'terrain'>): Emitter[] => {
+  const { main } = track;
+  const spots: Emitter[] = [];
+  const [p, road] = [new Vector3(), new Vector3()];
+  for (let s = 0; terrain && s < main.length; s += SURF_SPACING) {
+    main.pointAt(s, 0, road);
+    if (road.y - WATER_LEVEL > SURF_REACH) continue;
+    for (const side of [-1, 1]) {
+      main.pointAt(s, side * (main.hw[main.indexAt(s)] + main.shoulder + SURF_OFFSET), p);
+      if (terrain.heightAt(p.x, p.z) > WATER_LEVEL - 0.4 || track.isInsideOther(main, p.x, p.y, p.z, SURF_OFFSET)) continue;
+      spots.push({ at: new Vector3(p.x, WATER_LEVEL, p.z), direction: new Vector3(p.x - road.x, 0, p.z - road.z).normalize() });
+    }
+  }
+  return spots;
+};
 
 const umbrellaGeometry = (color: string): BufferGeometry => {
   const builder = new GeoBuilder().add(cylinder(0.05, 0.05, 2.6, 8), '#f5efe2', { at: [0, 1.3, 0] });
@@ -49,7 +76,7 @@ const addIslands = (ctx: SceneryContext): void => {
   }
 };
 
-/** 陽光沙灘：椰林、陽傘、帆船、燈塔與熱氣球。 */
+/** 陽光沙灘：椰林、陽傘、帆船、燈塔、浪花與熱氣球。 */
 export const buildCoral: SceneryBuilder = (ctx) => {
   const palm = createWindMaterial(0.0011, { roughness: 0.75, side: DoubleSide });
   for (const lean of [0.35, 0.9]) scatter(ctx, { geometry: palmGeometry(lean), material: palm, count: 170, edge: [2.5, 48], height: [1.6, 40], scale: [0.85, 1.45], sink: 0.2 });
@@ -85,6 +112,10 @@ export const buildCoral: SceneryBuilder = (ctx) => {
     mesh.visible = (ctx.terrain?.heightAt(p.x, p.z) ?? 0) < -2;
     return mesh;
   });
+  ctx.group.add(
+    createAmbientParticles({ style: surf, theme: ctx.theme, count: 140 * particleShare(ctx), emitters: surfSpots(ctx) }),
+    createAmbientParticles({ style: seaGlints(170, WATER_LEVEL), theme: ctx.theme, count: 700 * particleShare(ctx) }),
+  );
   const updateBalloons = addBalloons(ctx, 5, 38);
   return (time) => {
     updateBalloons(time);

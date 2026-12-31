@@ -1,5 +1,7 @@
 import { Color, MeshStandardMaterial, TorusGeometry, Vector3, type BufferAttribute, type BufferGeometry } from 'three';
 import { valueNoise } from '../../core/noise';
+import { createAmbientParticles } from '../fx/ambient/ambientParticles';
+import { dustDevil, sunlitDust } from '../fx/ambient/weather';
 import { bakeOcclusion, ball, box, capsule, cylinder, GeoBuilder, lathe } from '../geometry';
 import { withGrain } from '../surface';
 import { addBalloons, addBridgePillars, addDeckPortals, addTo, grassGeometry, rockGeometry } from './common';
@@ -7,7 +9,41 @@ import { bushGeometry } from './foliage';
 import type { SceneryBuilder } from './index';
 import { scatter, type SceneryContext } from './scatter';
 import { addTrackside } from './trackside';
+import { addGroundDrift, createWeatherNoise, particleShare } from './weather';
 import { createWindMaterial } from './wind';
+
+/** 風沙吹過路面的路段；刻意避開岔路入口。 */
+const SAND = { color: '#dba06a', lit: '#ffe0b4', grain: 'vec3(0.9, 0.6, 0.34)', opacity: 0.5 } as const;
+export const SAND_STRETCHES = [{ ...SAND, from: 8.5, to: 11.2 }, { ...SAND, from: 15.9, to: 17.7 }] as const;
+const WIND = new Vector3(0.92, 0, 0.39).normalize();
+/** 沙捲風在賽道外側遠處，與任何路面至少相隔的距離。 */
+const DEVIL = { at: 12.5, distance: 72, clearance: 35, height: 26 } as const;
+
+/** 沙捲風的位置：取離賽場中心較遠的一側；太靠近其他路段時不出現。 */
+export const dustDevilSpot = ({ track: { main }, field }: Pick<SceneryContext, 'track' | 'field'>): Vector3 | null => {
+  const s = main.distanceAt(DEVIL.at);
+  const [cx, cz] = [(field.minX + field.maxX) / 2, (field.minZ + field.maxZ) / 2];
+  const [a, b] = [1, -1].map((side) => {
+    const p = new Vector3();
+    main.pointAt(s, side * DEVIL.distance, p);
+    return p;
+  });
+  const far = (p: Vector3): number => Math.hypot(p.x - cx, p.z - cz);
+  const spot = far(a) > far(b) ? a : b;
+  return field.query(spot.x, spot.z, true, { edge: 0, height: 0 }).edge > DEVIL.clearance ? spot : null;
+};
+
+/** 路面風沙、逆光的沙塵與遠處的沙捲風。 */
+const addSandWind = (ctx: SceneryContext): void => {
+  const { theme, terrain, group } = ctx;
+  const noise = createWeatherNoise();
+  addGroundDrift(ctx, noise, WIND, SAND_STRETCHES);
+  group.add(createAmbientParticles({ style: sunlitDust(34), theme, count: 900 * particleShare(ctx) }));
+  const spot = dustDevilSpot(ctx);
+  if (!spot || ctx.calm) return;
+  spot.y = terrain?.heightAt(spot.x, spot.z) ?? spot.y;
+  group.add(createAmbientParticles({ style: dustDevil(DEVIL.height), theme, count: 110 * Math.max(0.5, particleShare(ctx)), emitters: [{ at: spot }], uniforms: { uNoise: { value: noise } } }));
+};
 
 const cactusGeometry = (arms: number): BufferGeometry => {
   const green = '#5f8f4a';
@@ -72,7 +108,7 @@ const addArch = (ctx: SceneryContext, at: number, stretch = 1.15): void => {
 const skullSign = (): BufferGeometry =>
   new GeoBuilder().add(cylinder(0.12, 0.14, 3, 8), '#7a4d30', { at: [0, 1.5, 0] }).add(box(2.2, 0.8, 0.14, 0.05), '#c98a52', { at: [0, 2.5, 0.1], rot: [0, 0, 0.06] }).build();
 
-/** 夕陽峽谷：岩柱、石拱、仙人掌與熱氣球。 */
+/** 夕陽峽谷：岩柱、石拱、仙人掌、風沙與熱氣球。 */
 export const buildCanyon: SceneryBuilder = (ctx) => {
   const stone = withGrain(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }), 'rock');
   for (const seed of [1, 2, 3]) scatter(ctx, { geometry: spireGeometry(seed), material: stone, count: 26, edge: [11, 95], scale: [0.7, 2.4], sink: 1.5, maxSlope: 1.4, tilt: 0.04 });
@@ -89,5 +125,6 @@ export const buildCanyon: SceneryBuilder = (ctx) => {
   addArch(ctx, 13.4);
   addBridgePillars(ctx, '#a4603c', -4, 8);
   addDeckPortals(ctx, '#a4603c', 9);
+  addSandWind(ctx);
   return addBalloons(ctx, 7, 48);
 };

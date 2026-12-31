@@ -91,6 +91,8 @@ core     數學、亂數、事件匯流排、固定步長迴圈
 
 - `render/traits.ts` 列出各主題的特性：有沒有地形、護欄樣式、水下光紋、路面花紋等。新增主題時漏填任何一處都會編譯失敗。
 - 環境粒子在 `render/fx/ambient/`：位置全由時間與亂數在 GPU 推算，不逐顆更新；會避讓經過的車輛，暫停時靜止。用到 `uNoise` 的樣式（蒸汽、噴流、火焰）必須由呼叫端傳入貼圖。
+- 天候效果（雪、風沙、浪花、炊煙）的樣式在 `fx/ambient/weather.ts`，擺放由 `scenery/weather.ts` 協助；數量依畫質與「減少動態效果」調整，位置不得落在岔路入口，以免洩漏捷徑。貼地的風沙與吹雪是沿路面鋪設的薄層（`groundDrift.ts`），不是粒子。
+- 輪胎煙塵由 `kart/tyreSpray.ts` 依行駛距離產生，種類由路面決定；新場地可在該檔加上專屬顏色，否則使用地面色。
 - 齒輪一律經由 `scenery/gears.ts`：半徑由齒數換算（`fitRadius`），節距才會一致；從動輪轉角用 `meshedAngle` 推算，保證齒對齒槽。`tests/gears.test.ts` 檢查咬合、轉向與轉速比。
 - 深海隧道的石塊由 `abyssTunnel.ts` 產生，`tests/abyssTunnel.test.ts` 檢查不會伸進車輛與鏡頭的空間。
 

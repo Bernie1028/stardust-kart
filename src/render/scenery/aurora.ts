@@ -1,14 +1,24 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, MeshPhysicalMaterial, MeshStandardMaterial, Points, ShaderMaterial, Vector3 } from 'three';
+import { Color, Matrix4, MeshPhysicalMaterial, MeshStandardMaterial, Vector3, type BufferGeometry } from 'three';
+import { createAmbientParticles, type Emitter } from '../fx/ambient/ambientParticles';
+import { chimneySmoke, snowflakes } from '../fx/ambient/weather';
 import { ball, box, cone, cylinder, GeoBuilder } from '../geometry';
 import { withGrain } from '../surface';
 import { addTo, pineGeometry, rockGeometry } from './common';
 import type { SceneryBuilder } from './index';
 import { scatter, type SceneryContext } from './scatter';
 import { addTrackside } from './trackside';
+import { addGroundDrift, createWeatherNoise, particleShare } from './weather';
 import { createWindMaterial } from './wind';
 
-const SNOW_BOX = 70;
+const SNOW_BOX = 54;
 const SNOWFLAKES = 2600;
+/** 山頂吹雪的範圍；包含冰面，因此要薄。 */
+const SPINDRIFT = { from: 6.2, to: 9, color: '#c3d6f7', lit: '#f4f9ff', grain: 'vec3(0.85, 0.92, 1.0)', opacity: 0.42 } as const;
+const WIND = new Vector3(0.94, 0, 0.34).normalize();
+/** 煙囪口在小屋座標中的位置。 */
+const CHIMNEY = new Vector3(1.5, 4.9, 0.6);
+/** 這間小屋在捷徑旁，不冒煙，以免引人注意。 */
+const QUIET_CABIN = 2.4;
 /** 小屋中心離護欄的距離，以及與任何一條路至少相隔的距離（小屋對角半徑約 3.8 公尺）。 */
 const CABIN_DISTANCE = 9;
 const CABIN_CLEARANCE = 5;
@@ -43,37 +53,6 @@ const snowmanGeometry = (): BufferGeometry =>
     .add(ball(0.06, 6), '#15161f', { at: [0.16, 3, 0.41] }).add(ball(0.06, 6), '#15161f', { at: [-0.16, 3, 0.41] })
     .add(cylinder(0.5, 0.5, 0.18), '#e0484f', { at: [0, 2.45, 0] }).add(cylinder(0.32, 0.36, 0.5), '#2b3050', { at: [0, 3.45, 0] }).add(cylinder(0.58, 0.58, 0.07), '#2b3050', { at: [0, 3.22, 0] }).build();
 
-/** 以相機為中心循環的飄雪，數量固定、不需每幀更新緩衝區。 */
-const addSnowfall = (ctx: SceneryContext): ((time: number) => void) => {
-  const count = Math.round(SNOWFLAKES * ctx.quality.density);
-  const position = new Float32Array(count * 3);
-  for (let i = 0; i < position.length; i++) position[i] = ctx.rng.next() * SNOW_BOX;
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(position, 3));
-  const material = new ShaderMaterial({
-    transparent: true, depthWrite: false, blending: AdditiveBlending,
-    uniforms: { uTime: { value: 0 } },
-    vertexShader: /* glsl */ `
-      uniform float uTime; varying float vAlpha;
-      void main() {
-        vec3 p = position;
-        p += vec3(sin(uTime * 0.6 + position.y) * 1.5 + uTime * 1.6, -uTime * (3.0 + fract(position.x) * 2.0), cos(uTime * 0.5 + position.x) * 1.5);
-        p = mod(p - cameraPosition, ${SNOW_BOX.toFixed(1)}) - ${(SNOW_BOX / 2).toFixed(1)} + cameraPosition;
-        vec4 mv = viewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * mv;
-        gl_PointSize = min(130.0 / -mv.z, 9.0);
-        vAlpha = smoothstep(${(SNOW_BOX / 2).toFixed(1)}, 14.0, -mv.z) * smoothstep(1.0, 3.5, -mv.z);
-      }`,
-    fragmentShader: 'varying float vAlpha; void main() { float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(0.95), smoothstep(0.5, 0.1, d) * vAlpha * 0.65); }',
-  });
-  const points = new Points(geometry, material);
-  points.frustumCulled = false;
-  ctx.group.add(points);
-  return (time) => {
-    material.uniforms.uTime.value = time;
-  };
-};
-
 /** 小屋預計蓋在這側；若那裡有另一段路就換邊，兩側都不行則不蓋。 */
 export const cabinSpot = ({ track: { main }, field }: Pick<SceneryContext, 'track' | 'field'>, s: number, preferred: 1 | -1): { p: Vector3; side: 1 | -1 } | null => {
   for (const side of [preferred, -preferred as 1 | -1]) {
@@ -84,7 +63,7 @@ export const cabinSpot = ({ track: { main }, field }: Pick<SceneryContext, 'trac
   return null;
 };
 
-/** 極光雪山：雪松、冰晶、小屋與飄雪。 */
+/** 極光雪山：雪松、冰晶、小屋炊煙、飄雪與山頂吹雪。 */
 export const buildAurora: SceneryBuilder = (ctx) => {
   const tree = createWindMaterial(0.0009, {}, 0.2);
   scatter(ctx, { geometry: pineGeometry('#2f6b5c', '#eef5ff'), material: tree, count: 420, edge: [3, 85], scale: [0.8, 2], maxSlope: 0.9, sink: 0.2 });
@@ -96,6 +75,7 @@ export const buildAurora: SceneryBuilder = (ctx) => {
   scatter(ctx, { geometry: snowmanGeometry(), material: new MeshStandardMaterial({ vertexColors: true }), count: 22, edge: [2.5, 9], scale: [0.8, 1.2], maxSlope: 0.35 });
   const wood = withGrain(new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 'wood');
   const lit = new MeshStandardMaterial({ vertexColors: true, emissive: new Color('#ffb04d'), emissiveIntensity: 2.6 });
+  const chimneys: Emitter[] = [];
   for (const at of CABINS_AT) {
     const { main } = ctx.track;
     const s = main.distanceAt(at);
@@ -105,6 +85,7 @@ export const buildAurora: SceneryBuilder = (ctx) => {
     const y = (ctx.terrain?.heightAt(p.x, p.z) ?? p.y) - 0.3;
     // 門面朝向賽道
     const yaw = main.yawAt(s) + (side * Math.PI) / 2;
+    if (at !== QUIET_CABIN) chimneys.push({ at: CHIMNEY.clone().applyMatrix4(new Matrix4().makeRotationY(yaw)).add(new Vector3(p.x, y, p.z)) });
     for (const [geometry, material] of [[cabinGeometry(), wood], [windowGeometry(), lit]] as const) {
       const mesh = addTo(ctx, geometry, 'wood');
       mesh.material = material;
@@ -113,5 +94,12 @@ export const buildAurora: SceneryBuilder = (ctx) => {
     }
   }
   addTrackside(ctx);
-  return addSnowfall(ctx);
+  const noise = createWeatherNoise();
+  addGroundDrift(ctx, noise, WIND, [SPINDRIFT]);
+  ctx.group.add(
+    createAmbientParticles({ style: snowflakes(SNOW_BOX), theme: ctx.theme, count: SNOWFLAKES * particleShare(ctx) }),
+    createAmbientParticles({ style: chimneySmoke, theme: ctx.theme, count: 18 * Math.max(0.5, particleShare(ctx)), emitters: chimneys, uniforms: { uNoise: { value: noise } } }),
+  );
+  // 雪與煙都由共用的時間 uniform 驅動
+  return () => undefined;
 };
