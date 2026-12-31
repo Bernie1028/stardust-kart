@@ -22,6 +22,7 @@ export const stepKart = (kart: Kart, input: KartInput, ctx: KartContext, dt: num
   updateSteering(kart, input, surface, controllable, dt);
   updateSpeed(kart, input, surface, ctx, controllable, dt);
   integrate(kart, dt);
+  if (kart.grounded) carryByFlow(kart, ctx, dt);
   ctx.track.updateCursor(kart.cursor, kart.x, kart.y, kart.z);
   resolveEdges(kart, ctx);
   updateVertical(kart, ctx, dt);
@@ -98,6 +99,15 @@ const integrate = (kart: Kart, dt: number): void => {
   kart.pushZ = damp(kart.pushZ, 0, T.pushDecay, dt);
 };
 
+/** 水流與輸送帶直接帶動車輛，不改變車速，因此離開後立刻恢復原本的速度。 */
+const carryByFlow = (kart: Kart, { track }: KartContext, dt: number): void => {
+  const { ribbon, index, s, lateral } = kart.cursor;
+  const flow = track.flowAt(ribbon, s, lateral);
+  if (flow === 0) return;
+  kart.x += ribbon.tx[index] * flow * dt;
+  kart.z += ribbon.tz[index] * flow * dt;
+};
+
 /** 護欄碰撞：把車輛推回界內，並依撞擊角度損失速度。 */
 const resolveEdges = (kart: Kart, ctx: KartContext): void => {
   const { track } = ctx;
@@ -135,13 +145,18 @@ const resolveEdges = (kart: Kart, ctx: KartContext): void => {
   track.updateCursor(cursor, kart.x, kart.y, kart.z);
 };
 
+/** 平地上一次甩尾小跳的滯空時間。 */
+const HOP_DURATION = (2 * T.hopVelocity) / T.gravity;
+
 const updateVertical = (kart: Kart, ctx: KartContext, dt: number): void => {
   const { track } = ctx;
   const { cursor } = kart;
   const ground = track.groundHeight(cursor);
+  // 甩尾小跳維持一般重力，否則起甩會慢半拍；超過小跳時間代表已衝出路面，改用該路段的重力
+  const gravity = kart.hopping && kart.airTime < HOP_DURATION ? T.gravity : T.gravity * track.gravityAt(cursor);
 
   if (kart.grounded) {
-    const ballistic = kart.y + kart.vy * dt - 0.5 * T.gravity * dt * dt;
+    const ballistic = kart.y + kart.vy * dt - 0.5 * gravity * dt * dt;
     if (ballistic > ground + T.groundSnap) {
       kart.grounded = false;
       kart.trickReady = kart.vy > TRICK_MIN_LAUNCH;
@@ -153,7 +168,7 @@ const updateVertical = (kart: Kart, ctx: KartContext, dt: number): void => {
     }
   } else {
     kart.airTime += dt;
-    kart.vy -= T.gravity * dt;
+    kart.vy -= gravity * dt;
     kart.y += kart.vy * dt;
     const sunkBelow = kart.y < track.surfaceHeight(cursor) - 1.5;
     if (!kart.falling && sunkBelow && ground === VOID_HEIGHT) kart.falling = true;

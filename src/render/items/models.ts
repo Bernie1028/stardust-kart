@@ -1,4 +1,4 @@
-import { Color, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, ShaderMaterial, Shape, ExtrudeGeometry, type BufferGeometry } from 'three';
+import { Color, Euler, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Quaternion, ShaderMaterial, Shape, ExtrudeGeometry, Vector3, type BufferGeometry } from 'three';
 import type { ItemId, ThemeId } from '../../data/types';
 import { ball, box, capsule, cone, cylinder, GeoBuilder, lathe, torus } from '../geometry';
 import { rockGeometry } from '../scenery/common';
@@ -138,6 +138,32 @@ const beachBall = (): BufferGeometry => {
 const plasmaOrb = (): BufferGeometry =>
   new GeoBuilder().add(ball(1.1, 24), '#ff5cc4').add(torus(1.45, 0.12), '#5cf2ff').add(torus(1.45, 0.12), '#5cf2ff', { rot: [Math.PI / 2, 0, 0] }).build();
 
+const strawBall = (): BufferGeometry =>
+  new GeoBuilder().add(ball(1.45, 18), '#dcb556').add(torus(1.46, 0.07), '#8a5f3e').add(torus(1.46, 0.07), '#8a5f3e', { rot: [Math.PI / 2, 0, 0] }).add(torus(1.46, 0.07), '#8a5f3e', { rot: [0, Math.PI / 2, 0] }).build();
+
+/** 在球面上均勻取點，用於尖刺與鉚釘。 */
+const onSphere = (count: number, place: (at: Vector3, turn: Euler) => void): void => {
+  for (let i = 0; i < count; i++) {
+    const y = 1 - ((i + 0.5) / count) * 2;
+    const a = i * 2.39996;
+    const r = Math.sqrt(1 - y * y);
+    const at = new Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
+    place(at, new Euler().setFromQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), at)));
+  }
+};
+
+const seaUrchin = (): BufferGeometry => {
+  const builder = new GeoBuilder().add(ball(1.05, 20), '#3a2456');
+  onSphere(64, (at, turn) => builder.add(cone(0.1, 0.8, 6), '#8f5cc9', { at: [at.x * 1.32, at.y * 1.32, at.z * 1.32], rot: [turn.x, turn.y, turn.z] }));
+  return builder.build();
+};
+
+const rivetedBall = (): BufferGeometry => {
+  const builder = new GeoBuilder().add(ball(1.42, 26), '#6b625a').add(torus(1.42, 0.12), '#c98a3a').add(torus(1.42, 0.12), '#c98a3a', { rot: [Math.PI / 2, 0, 0] });
+  onSphere(40, (at) => builder.add(ball(0.09, 7), '#c98a3a', { at: [at.x * 1.42, at.y * 1.42, at.z * 1.42] }));
+  return builder.build();
+};
+
 /** 電漿球：核心中央較暗、邊緣發亮以呈現立體感，外環維持自己的青色。 */
 const glowByVertexColor = (material: MeshStandardMaterial): void => {
   material.roughness = 0.3;
@@ -156,9 +182,13 @@ export const createHazardModel = (theme: ThemeId): Group => {
     canyon: () => rockGeometry(21, '#a85a36').scale(1.6, 2, 1.6),
     aurora: () => rockGeometry(8, '#eef5ff').scale(1.6, 2.1, 1.6),
     neon: plasmaOrb,
+    meadow: strawBall, abyss: seaUrchin, clockwork: rivetedBall,
+    orbit: () => rockGeometry(44, '#8d8177').scale(1.6, 2, 1.6),
   };
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: theme === 'coral' ? 0.35 : 0.85 });
-  if (theme === 'canyon' || theme === 'aurora') withGrain(material, 'boulder');
+  if (theme === 'canyon' || theme === 'aurora' || theme === 'orbit') withGrain(material, 'boulder');
+  if (theme === 'meadow') withGrain(material, 'wood');
+  if (theme === 'clockwork') Object.assign(material, { roughness: 0.35, metalness: 0.75 });
   if (theme === 'neon') {
     glowByVertexColor(material);
   }

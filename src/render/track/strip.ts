@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import type { Ribbon } from '../../sim/track/Ribbon';
+import type { Join } from './junction';
 
 export interface ProfilePoint {
   readonly lateral: number;
@@ -14,8 +15,8 @@ export interface Facet {
   readonly color?: Color;
   /** b 端顏色；與 color 不同時形成漸層。 */
   readonly colorB?: Color;
-  /** 只有路面需要貼圖座標。 */
-  readonly textured?: boolean;
+  /** 接合處不裁切（例如橋面底部）。 */
+  readonly solid?: boolean;
 }
 
 export interface StripOptions {
@@ -24,23 +25,28 @@ export interface StripOptions {
   readonly section: (index: number) => readonly Facet[] | null;
   /** 貼圖沿行進方向每幾公尺重複。 */
   readonly repeat?: number;
+  /** 每個頂點在相接道路上的位置，供接合處裁切。 */
+  readonly join?: (index: number, lateral: number) => Join;
 }
+
+const APART: Join = [0, -1, 0];
 
 const WHITE = new Color(1, 1, 1);
 
 /** 沿 Ribbon 擠出橫斷面。每個面有獨立頂點，因此斷面為硬邊、沿線方向為平滑。 */
-export const buildStrip = ({ ribbon, section, repeat = 12 }: StripOptions): BufferGeometry | null => {
+export const buildStrip = ({ ribbon, section, repeat = 12, join }: StripOptions): BufferGeometry | null => {
   const position: number[] = [];
   const normal: number[] = [];
   const uv: number[] = [];
   const color: number[] = [];
+  const joins: number[] = [];
   const index: number[] = [];
   const segments = ribbon.closed ? ribbon.count : ribbon.count - 1;
   // 讓貼圖在封閉賽道的接縫處剛好重複整數次
   const repeats = Math.max(1, Math.round(ribbon.length / repeat));
   const vPerSample = (repeats * ribbon.step) / ribbon.length;
 
-  const pushVertex = (i: number, p: ProfilePoint, u: number, v: number, c: Color): void => {
+  const pushVertex = (i: number, p: ProfilePoint, u: number, v: number, c: Color, solid = false): void => {
     position.push(
       ribbon.px[i] - ribbon.tz[i] * p.lateral,
       ribbon.py[i] + ribbon.bank[i] * p.lateral + p.dy,
@@ -48,6 +54,7 @@ export const buildStrip = ({ ribbon, section, repeat = 12 }: StripOptions): Buff
     );
     uv.push(u, v);
     color.push(c.r, c.g, c.b);
+    if (join) joins.push(...(solid ? APART : join(i, p.lateral)));
   };
 
   for (let i = 0; i < segments; i++) {
@@ -59,11 +66,11 @@ export const buildStrip = ({ ribbon, section, repeat = 12 }: StripOptions): Buff
       const other = far[f] ?? facet;
       const c = facet.color ?? WHITE;
       const base = position.length / 3;
-      pushVertex(i, facet.a, 0, i * vPerSample, c);
+      pushVertex(i, facet.a, 0, i * vPerSample, c, facet.solid);
       const cb = facet.colorB ?? c;
-      pushVertex(i, facet.b, 1, i * vPerSample, cb);
-      pushVertex(next, other.b, 1, (i + 1) * vPerSample, cb);
-      pushVertex(next, other.a, 0, (i + 1) * vPerSample, c);
+      pushVertex(i, facet.b, 1, i * vPerSample, cb, facet.solid);
+      pushVertex(next, other.b, 1, (i + 1) * vPerSample, cb, facet.solid);
+      pushVertex(next, other.a, 0, (i + 1) * vPerSample, c, facet.solid);
       const [nx, ny, nz] = facetNormal(ribbon, i, facet);
       const [mx, my, mz] = facetNormal(ribbon, next, other);
       normal.push(nx, ny, nz, nx, ny, nz, mx, my, mz, mx, my, mz);
@@ -76,6 +83,7 @@ export const buildStrip = ({ ribbon, section, repeat = 12 }: StripOptions): Buff
   geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3));
   geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(color), 3));
+  if (join) geometry.setAttribute('aJoin', new BufferAttribute(new Float32Array(joins), 3));
   geometry.setIndex(index);
   geometry.computeBoundingSphere();
   return geometry;

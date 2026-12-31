@@ -14,6 +14,7 @@ export const tickTimers = (kart: Kart, dt: number): void => {
   kart.comet = tick(kart.comet, dt);
   kart.shrink = tick(kart.shrink, dt);
   kart.stall = tick(kart.stall, dt);
+  kart.held = tick(kart.held, dt);
 };
 
 export const applyBoost = (kart: Kart, kind: BoostKind, duration: number, ctx: KartContext, power = 1): void => {

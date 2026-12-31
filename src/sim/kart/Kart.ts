@@ -77,6 +77,8 @@ export class Kart {
   comet = 0;
   shrink = 0;
   stall = 0;
+  /** 撞上動物後停住的剩餘時間。 */
+  held = 0;
   respawn = 0;
   throttleHeld = 0;
 
@@ -111,7 +113,7 @@ export class Kart {
   }
 
   get stunned(): boolean {
-    return this.spinTime > 0 || this.respawn > 0 || this.stall > 0;
+    return this.spinTime > 0 || this.respawn > 0 || this.stall > 0 || this.held > 0;
   }
 
   get untouchable(): boolean {

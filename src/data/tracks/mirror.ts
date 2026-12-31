@@ -28,5 +28,9 @@ export const mirrorOf = (def: TrackDef): TrackDef => ({
   coinRows: def.coinRows.map(flipLane),
   // 擺動相差半個週期，就是往反方向擺
   hazards: def.hazards.map((hazard) => ({ ...hazard, phase: (hazard.phase + 0.5) % 1 })),
+  ...(def.flows && { flows: def.flows.map((flow) => ({ ...flow, left: flip(flow.right ?? 1), right: flip(flow.left ?? -1) })) }),
+  ...(def.hammers && { hammers: def.hammers.map((hammer) => ({ ...hammer, lane: flip(hammer.lane) })) }),
+  ...(def.gearGates && { gearGates: def.gearGates.map((gate) => ({ ...gate, turn: gate.turn === 1 ? -1 as const : 1 as const })) }),
+  ...(def.burrows && { burrows: def.burrows.map((burrow) => ('side' in burrow ? { ...burrow, side: burrow.side === 1 ? -1 as const : 1 as const } : burrow)) }),
   theme: { ...def.theme, sunAzimuth: flip(def.theme.sunAzimuth) },
 });

@@ -12,6 +12,7 @@ import { EngineVoice, NoiseLoop } from './sfx/EngineVoice';
 import { SFX, type SfxId } from './sfx/library';
 import { playSound } from './sfx/synth';
 import { StatusCues } from './StatusCues';
+import { THEME_SONG } from './themeSong';
 
 const HEARING_RANGE = 65;
 const OPPONENT_VOICES = 3;
@@ -179,6 +180,7 @@ export class RaceAudio {
         if (id) this.playFor(e.kart, id);
       }),
       on('coin', (e) => mine(e.kart) && this.play('coin')),
+      on('animalHit', (e) => this.playAt(e.x, e.z, 'bounce')),
       on('bounce', (e) => this.playAt(e.x, e.z, 'bounce')),
       on('explosion', (e) => this.playAt(e.x, e.z, 'explosion', 1.2)),
       on('emp', () => {
@@ -198,7 +200,7 @@ export class RaceAudio {
       on('finish', (e) => {
         if (!mine(e.kart)) return;
         const { theme } = this.world.setup.track;
-        this.play(finishSound(e.rank), 1, 0, tonicOffset(theme.id));
+        this.play(finishSound(e.rank), 1, 0, tonicOffset(THEME_SONG[theme.id]));
         this.audio.playSong('results', RESULTS_DELAY);
       }),
     ];

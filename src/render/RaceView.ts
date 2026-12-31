@@ -21,11 +21,15 @@ import { windTime } from './scenery/wind';
 import { LOOKS } from './look';
 import { prefersCalm } from './motion';
 import type { Stage } from './Stage';
+import { THEME_TRAITS } from './traits';
+import { resetAmbientMotion, updateAmbientMotion } from './fx/ambient/motion';
 import { createNoiseNormalTexture } from './textures';
 import { bendMeshes } from './track/bendGeometry';
 import { RoadRoll } from './track/RoadRoll';
+import { AnimalViews } from './track/AnimalViews';
 import { createBarriers } from './track/Barriers';
 import { createRoads } from './track/RoadMesh';
+import { MechanicProps } from './track/MechanicProps';
 import { TrackProps } from './track/TrackProps';
 
 /** 速度模糊出現與消退的快慢。 */
@@ -47,6 +51,8 @@ export class RaceView {
   private readonly lighting: Lighting;
   private readonly water: Water | null;
   private readonly props: TrackProps;
+  private readonly mechanics: MechanicProps;
+  private readonly animals: AnimalViews;
   private readonly items: ItemViews;
   private readonly particles: Particles;
   private readonly skids: SkidMarks;
@@ -59,13 +65,14 @@ export class RaceView {
   private speedStrength = 0;
   private readonly shown = new Vector3();
 
-  constructor(private readonly stage: Stage, world: RaceWorld) {
+  constructor(private readonly stage: Stage, private readonly world: RaceWorld) {
     const { track } = world;
     const roll = RoadRoll.of(track);
     this.roll = roll;
     const { theme } = track.def;
     const { quality } = stage;
     const look = LOOKS[theme.id];
+    const traits = THEME_TRAITS[theme.id];
     this.noise = createNoiseNormalTexture(5);
     this.sky = new Sky(theme);
     this.environment = this.sky.bakeEnvironment(stage.renderer, look);
@@ -73,7 +80,7 @@ export class RaceView {
     this.lighting = new Lighting(this.scene, theme, look, quality);
 
     const field = new RoadField(track);
-    const terrain = theme.id === 'neon' ? null : new Terrain(theme, field, this.noise);
+    const terrain = traits.floating ? null : new Terrain(theme, field, this.noise);
     if (terrain) this.scene.add(terrain.mesh);
     this.water = terrain && theme.id === 'coral' ? new Water(theme, terrain, this.noise) : null;
     if (this.water) this.scene.add(this.water.mesh);
@@ -81,12 +88,16 @@ export class RaceView {
     this.props = new TrackProps(track, theme);
     if (roll) [...surfaces, this.props.pads].forEach((group) => bendMeshes(group, roll));
     this.scene.add(this.sky.mesh, ...surfaces);
-    this.scene.add(this.props.group);
+    this.mechanics = new MechanicProps(world);
+    this.scene.add(this.props.group, this.mechanics.group);
     const scenery = new Group();
     this.scene.add(scenery);
     this.updateScenery = SCENERY[theme.id]({ group: scenery, track, roll, theme, terrain, field, quality, rng: new Rng(20) });
 
-    this.particles = new Particles(this.scene, quality.particles, roll);
+    resetAmbientMotion();
+    this.particles = new Particles(this.scene, quality.particles, roll, traits.richSmoke);
+    this.animals = new AnimalViews(world.animals, track, terrain, this.particles);
+    this.scene.add(this.animals.group);
     this.skids = new SkidMarks(this.scene, roll);
     const calm = prefersCalm();
     this.karts = world.karts.map((kart) => new KartView(kart, this.scene, this.particles, this.skids, calm ? CALM_SWAY : 1, roll));
@@ -113,7 +124,9 @@ export class RaceView {
     windTime.value = this.time;
     for (const view of this.karts) view.update(alpha, dt, this.time);
     this.items.update(alpha, dt, this.time);
+    this.animals.update(alpha, dt, this.time, this.stage.camera.position);
     this.props.update(this.time);
+    this.mechanics.update(this.world.time, this.time);
     this.updateScenery(this.time);
     this.sky.update(this.time);
     this.water?.update(this.time);
@@ -123,6 +136,7 @@ export class RaceView {
     const view = this.karts[this.focus];
     this.cameraRig.update(view.kart, view, alpha, dt);
     const p = view.shownAt(this.shown);
+    updateAmbientMotion(this.stage.camera.position, this.world.karts, dt);
     this.lighting.focus(p.x + Math.sin(view.yaw) * 22, p.y, p.z + Math.cos(view.yaw) * 22);
     this.fadeBlockers(view, dt);
     this.updateScreenEffects(dt);

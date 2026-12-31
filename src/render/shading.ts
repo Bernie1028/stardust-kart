@@ -1,4 +1,4 @@
-import { ShaderChunk, type Color, type MeshStandardMaterial, type WebGLProgramParametersWithUniforms } from 'three';
+import { ShaderChunk, type Color, type Material, type MeshStandardMaterial, type WebGLProgramParametersWithUniforms } from 'three';
 
 /** 超過此亮度的反光只會造成閃爍，且可能超出半精度浮點上限。 */
 const MAX_RADIANCE = '24.0';
@@ -32,7 +32,7 @@ export const installShaderPatches = (): void => {
 type ShaderEdit = (shader: WebGLProgramParametersWithUniforms) => void;
 
 /** 附加著色器修改；key 用來區分編譯快取，內容不同就必須不同。 */
-export const editShader = (material: MeshStandardMaterial, key: string, edit: ShaderEdit): void => {
+export const editShader = (material: Material, key: string, edit: ShaderEdit): void => {
   material.onBeforeCompile = edit;
   material.customProgramCacheKey = () => key;
 };

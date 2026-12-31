@@ -20,9 +20,9 @@ export interface ParticleSpawn {
 
 const VERTEX = /* glsl */ `
 attribute vec3 aOffset; attribute vec4 aColor; attribute vec4 aMotion;
-varying vec2 vUv; varying vec4 vColor;
+varying vec2 vUv; varying vec4 vColor; varying vec3 vAt;
 void main() {
-  vUv = uv; vColor = aColor;
+  vUv = uv; vColor = aColor; vAt = aOffset;
   vec4 center = viewMatrix * vec4(aOffset, 1.0);
   vec2 corner = position.xy * aMotion.w;
   vec3 velocity = mat3(viewMatrix) * aMotion.xyz;
@@ -45,6 +45,26 @@ void main() {
   if (gl_FragColor.a < 0.004) discard;
 }`;
 
+/** 帶翻騰細節的煙塵：邊緣先散開，頂部受光、底部較暗。以粒子位置取樣雜訊，移動時內部會跟著流動。 */
+const RICH_SMOKE = /* glsl */ `
+varying vec2 vUv; varying vec4 vColor; varying vec3 vAt;
+float smokeHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float smokeNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(smokeHash(i), smokeHash(i + vec2(1, 0)), f.x), mix(smokeHash(i + vec2(0, 1)), smokeHash(i + vec2(1, 1)), f.x), f.y);
+}
+void main() {
+  vec2 at = vUv * 2.0 - 1.0;
+  float d = length(at);
+  vec2 q = at * 1.5 + vAt.xz * 0.8 + vAt.y * 0.6;
+  float body = smokeNoise(q) * 0.6 + smokeNoise(q * 2.3 + 7.0) * 0.4;
+  float shape = smoothstep(0.0, 0.7, (1.0 - d) + (body - 0.5) * 1.1) * smoothstep(1.0, 0.6, d);
+  float light = 0.78 + 0.3 * at.y + (body - 0.5) * 0.5;
+  gl_FragColor = vec4(vColor.rgb * light, vColor.a * shape);
+  if (gl_FragColor.a < 0.004) discard;
+}`;
+
 /** 固定容量的粒子池：不配置記憶體，單一 draw call。 */
 class ParticlePool {
   readonly mesh: Mesh;
@@ -60,7 +80,7 @@ class ParticlePool {
   private readonly gravity = new Vector3();
   private static readonly STRIDE = 13;
 
-  constructor(private readonly capacity: number, additive: boolean) {
+  constructor(private readonly capacity: number, additive: boolean, fragmentShader = FRAGMENT) {
     const plane = new PlaneGeometry(1, 1);
     this.geometry.index = plane.index;
     this.geometry.setAttribute('position', plane.getAttribute('position') as BufferAttribute);
@@ -78,7 +98,7 @@ class ParticlePool {
     this.geometry.setAttribute('aMotion', this.motion);
     this.state = new Float32Array(capacity * ParticlePool.STRIDE);
     this.mesh = new Mesh(this.geometry, new ShaderMaterial({
-      vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, blending: additive ? AdditiveBlending : NormalBlending,
+      vertexShader: VERTEX, fragmentShader, transparent: true, depthWrite: false, blending: additive ? AdditiveBlending : NormalBlending,
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = additive ? 21 : 20;
@@ -155,9 +175,9 @@ export class Particles {
   private readonly smoke: ParticlePool;
   private readonly frame = new Matrix4();
 
-  constructor(scene: Scene, capacity: number, private readonly roll: RoadRoll | null = null) {
+  constructor(scene: Scene, capacity: number, private readonly roll: RoadRoll | null = null, richSmoke = false) {
     this.glow = new ParticlePool(capacity, true);
-    this.smoke = new ParticlePool(Math.round(capacity * 0.6), false);
+    this.smoke = new ParticlePool(Math.round(capacity * 0.6), false, richSmoke ? RICH_SMOKE : FRAGMENT);
     scene.add(this.smoke.mesh, this.glow.mesh);
   }
 

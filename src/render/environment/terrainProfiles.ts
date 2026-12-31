@@ -58,4 +58,39 @@ const neon: TerrainProfile = {
   tint: () => ({ alt: 0, cliff: 0 }),
 };
 
-export const TERRAIN_PROFILES: Readonly<Record<ThemeId, TerrainProfile>> = { coral, canyon, aurora, neon };
+/** 圓潤的草丘：起伏大而緩，沒有任何峭壁。 */
+const meadow: TerrainProfile = {
+  blend: 34,
+  height: (x, z, edge, road) => {
+    const roll = fbm(x * 0.0065 + 2, z * 0.0065) - 0.35;
+    const far = smoothstep(20, 220, edge);
+    return road * lerp(0.9, 0.45, far) - 0.5 + roll * lerp(7, 62, far);
+  },
+  tint: (x, z) => ({ alt: smoothstep(0.32, 0.66, fbm(x * 0.018, z * 0.018)), cliff: 0 }),
+};
+
+/** 海床：路旁為沙丘，往外不是高聳的岩壁就是陡降的海溝，在水色中只剩剪影。 */
+const abyss: TerrainProfile = {
+  blend: 20,
+  height: (x, z, edge, road) => {
+    const dunes = Math.sin(x * 0.075 + fbm(x * 0.02, z * 0.02) * 6) * 0.9 + (fbm(x * 0.022, z * 0.022) - 0.45) * 9;
+    const ridge = fbm(x * 0.013 + 11, z * 0.013);
+    const wall = smoothstep(60, 170, edge) * (10 + ridge * 46);
+    // 低頻雜訊決定此處是岩壁還是海溝，兩者之間留有平緩的過渡
+    const relief = fbm(x * 0.0095 + 23, z * 0.0095 + 7);
+    const away = smoothstep(16, 68, edge);
+    const cliff = smoothstep(0.49, 0.7, relief) * 44 * away;
+    const chasm = smoothstep(0.49, 0.3, relief) * 50 * away;
+    // 高低差很大的兩段路之間，遠處逐漸不受路面高度影響，才不會在交界形成垂直高牆
+    return road * lerp(1, 0.5, smoothstep(26, 72, edge)) - 2.2 + dunes + wall + cliff - chasm;
+  },
+  tint: (x, z, _h, slope) => ({
+    alt: smoothstep(0.35, 0.7, fbm(x * 0.04, z * 0.04)),
+    cliff: smoothstep(0.45, 0.95, slope),
+  }),
+};
+
+/** 懸空賽道沒有地形，此處只滿足型別。 */
+const none = neon;
+
+export const TERRAIN_PROFILES: Readonly<Record<ThemeId, TerrainProfile>> = { coral, canyon, aurora, neon, meadow, abyss, clockwork: none, orbit: none };

@@ -1,5 +1,7 @@
 import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, SRGBColorSpace, type Texture } from 'three';
 import { Rng } from '../core/Rng';
+import { paintRoadPattern } from './roadPatterns';
+import type { RoadPattern } from './traits';
 
 const canvasOf = (width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] => {
   const canvas = document.createElement('canvas');
@@ -89,6 +91,7 @@ export interface RoadTextureStyle {
   readonly centerLine: boolean;
   /** 冰面 / 泥土使用不同的紋理細節。 */
   readonly kind: 'road' | 'dirt' | 'ice';
+  readonly pattern?: RoadPattern;
 }
 
 const ROAD_SIZE = 1024;
@@ -101,6 +104,7 @@ export const createRoadTexture = (style: RoadTextureStyle, emissiveOnly = false)
   ctx.fillStyle = emissiveOnly ? '#000' : style.base;
   ctx.fillRect(0, 0, ROAD_SIZE, ROAD_SIZE);
   if (!emissiveOnly) paintSurface(ctx, style);
+  if (!emissiveOnly && style.kind === 'road') paintRoadPattern(ctx, ROAD_SIZE, style.pattern ?? 'asphalt');
   if (style.kind === 'dirt') return finish(canvas, true);
   ctx.fillStyle = style.line;
   ctx.globalAlpha = style.kind === 'ice' ? 0.5 : 0.92;

@@ -1,6 +1,7 @@
 import { BackSide, Color, Mesh, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Vector3, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import type { ThemeDef } from '../../data/types';
 import type { Look } from '../look';
+import { THEME_TRAITS } from '../traits';
 
 const VERTEX = /* glsl */ `
 varying vec3 vDir;
@@ -12,7 +13,7 @@ void main() {
 
 const FRAGMENT = /* glsl */ `
 uniform vec3 uTop, uHorizon, uBottom, uSunColor, uSunDir;
-uniform float uTime, uClouds, uStars, uAurora, uCity;
+uniform float uTime, uClouds, uStars, uAurora, uCity, uHaze;
 varying vec3 vDir;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -39,7 +40,7 @@ void main() {
   color = mix(color, uBottom, smoothstep(0.0, -0.25, h));
 
   float sun = max(dot(dir, uSunDir), 0.0);
-  color += uSunColor * (pow(sun, 900.0) * 6.0 + pow(sun, 24.0) * 0.28 + pow(sun, 5.0) * 0.12);
+  color += uSunColor * (pow(sun, 900.0) * 6.0 + (pow(sun, 24.0) * 0.28 + pow(sun, 5.0) * 0.12) * uHaze);
 
   if (h > 0.01) {
     vec2 plane = dir.xz / (h + 0.12);
@@ -97,6 +98,7 @@ export class Sky {
         uBottom: { value: new Color(theme.skyBottom) }, uSunColor: { value: new Color(theme.sunColor) },
         uSunDir: { value: sunDirection(theme) }, uTime: { value: 0 },
         uClouds: { value: theme.cloudiness }, uStars: { value: theme.stars }, uAurora: { value: theme.aurora }, uCity: { value: 0 },
+        uHaze: { value: THEME_TRAITS[theme.id].airless ? 0.06 : 1 },
       },
     });
     this.mesh = new Mesh(new SphereGeometry(1, 32, 24), material);

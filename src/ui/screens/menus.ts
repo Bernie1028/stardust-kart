@@ -103,6 +103,8 @@ export const characterScreen = ({ icons, selected, isTouch, onPreview, onPick, o
 };
 
 interface TrackOptions {
+  /** 只列出這些賽道，不提供鏡像；省略時為正式賽道。 */
+  readonly tracks?: readonly TrackDef[];
   readonly icons: IconSet;
   /** 開始新的大獎賽會取代未完成的進度。 */
   readonly hasProgress: boolean;
@@ -181,7 +183,7 @@ const GHOST_OPTIONS: readonly PickerOption<GhostChoice>[] = [
 
 const MIRROR_HINTS = { on: '路線左右相反，紀錄分開計算', off: '原本的路線', locked: '大獎賽任一難度奪冠後解鎖' };
 
-export const trackScreen = ({ icons, hasProgress, mode, save, bestTime, mirror, onMirror, ghost, onGhost, onDifficulty, onPick, onBack }: TrackOptions): Screen => {
+export const trackScreen = ({ tracks = TRACKS, icons, hasProgress, mode, save, bestTime, mirror, onMirror, ghost, onGhost, onDifficulty, onPick, onBack }: TrackOptions): Screen => {
   const grandPrix = mode === 'grandPrix';
   const cardsOf = (tracks: readonly TrackDef[]): HTMLElement[] => tracks.map((def, i) => {
     const canvas = h('canvas', { class: 'track-map' });
@@ -197,8 +199,9 @@ export const trackScreen = ({ icons, hasProgress, mode, save, bestTime, mirror, 
     return card;
   });
   const grid = h('div', { class: 'track-grid' });
-  const showTracks = (mirrored: boolean): void => grid.replaceChildren(...cardsOf(mirrored ? MIRROR_TRACKS : TRACKS));
-  showTracks(mirror === true && !grandPrix);
+  const showTracks = (mirrored: boolean): void => grid.replaceChildren(...cardsOf(mirrored ? MIRROR_TRACKS : tracks));
+  const hasMirror = !grandPrix && tracks === TRACKS;
+  showTracks(mirror === true && hasMirror);
   const mirrorSwitch: HeadSwitch = {
     label: '鏡像', on: mirror, hints: MIRROR_HINTS,
     onChange: (on) => {
@@ -216,7 +219,7 @@ export const trackScreen = ({ icons, hasProgress, mode, save, bestTime, mirror, 
   return {
     root: h('section', { class: 'screen track-screen' },
       screenHead(grandPrix ? '星塵盃' : mode === 'timeTrial' ? '計時挑戰' : '選擇賽道', onBack,
-        mode === 'timeTrial' ? headPicker(GHOST_OPTIONS, ghost, onGhost, mirrorSwitch) : headPicker(DIFFICULTIES, save.difficulty, chooseDifficulty, grandPrix ? undefined : mirrorSwitch)),
+        mode === 'timeTrial' ? headPicker(GHOST_OPTIONS, ghost, onGhost, mirrorSwitch) : headPicker(DIFFICULTIES, save.difficulty, chooseDifficulty, hasMirror ? mirrorSwitch : undefined)),
       grid,
       grandPrix && h('div', { class: 'gp-start' }, trophy, hasProgress && h('p', { class: 'gp-warning' }, '第一戰跑完後，會取代未完成的大獎賽'), button('開始大獎賽', () => onPick(TRACKS[0]), 'btn is-primary', { autofocus: '' })),
       MENU_HINTS()),

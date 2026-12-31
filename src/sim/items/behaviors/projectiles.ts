@@ -3,12 +3,15 @@ import { TUNING as T } from '../../kart/tuning';
 import { hitKart } from '../../kart/status';
 import type { Kart } from '../../kart/Kart';
 import type { RaceWorld } from '../../race/RaceWorld';
+import { gearHitSide } from '../../race/gearGate';
 import { isSameLevel } from '../../track/level';
 import { VOID_HEIGHT } from '../../track/Track';
 import type { Entity } from '../entities';
 import type { EntityBehavior, ItemBehavior } from '../types';
 
 const HOVER = 0.6;
+/** 飛射道具碰撞動物時的半徑。 */
+const PROJECTILE_RADIUS = 0.6;
 const DISC_SPEED = 50;
 const DISC_BOUNCES = 5;
 const SEEKER_SPEED = 47;
@@ -54,6 +57,34 @@ const bounceOffWalls = (e: Entity, world: RaceWorld): boolean => {
   return true;
 };
 
+/** 被橫切路面的齒輪實心部分彈回；回傳是否碰撞。 */
+const bounceOffGears = (e: Entity, world: RaceWorld): boolean => {
+  if (e.cursor.ribbon !== world.track.main) return false;
+  for (const gear of world.gearGates) {
+    const side = gearHitSide(gear, world.time, { x: e.prevX, z: e.prevZ }, e);
+    if (side === 0) continue;
+    const into = side * (e.vx * gear.fx + e.vz * gear.fz);
+    if (into < 0) {
+      e.vx -= 2 * into * side * gear.fx;
+      e.vz -= 2 * into * side * gear.fz;
+    }
+    e.x = e.prevX;
+    e.z = e.prevZ;
+    world.track.updateCursor(e.cursor, e.x, e.y, e.z);
+    return true;
+  }
+  return false;
+};
+
+/** 打到動物就消失；回傳是否打到。 */
+const hitAnimal = (e: Entity, world: RaceWorld): boolean => {
+  // 緊貼著動物發射時，生成的位置就已經碰到
+  const isSpawnedInside = e.age === 0 && world.animals.strike({ x: e.prevX, y: e.prevY, z: e.prevZ }, PROJECTILE_RADIUS, world);
+  if (!isSpawnedInside && !world.animals.strike(e, PROJECTILE_RADIUS, world)) return false;
+  e.dead = true;
+  return true;
+};
+
 const throwForward = (kart: Kart, world: RaceWorld, kind: 'disc' | 'seeker', speed: number, back: boolean): Entity => {
   const dir = back ? -1 : 1;
   const sin = Math.sin(kart.yaw) * dir;
@@ -81,7 +112,8 @@ export const discEntity: EntityBehavior = {
   radius: 0.9,
   update: (e, world, dt) => {
     move(e, world, dt);
-    if (bounceOffWalls(e, world)) {
+    if (hitAnimal(e, world)) return;
+    if (bounceOffWalls(e, world) || bounceOffGears(e, world)) {
       e.bounces++;
       world.events.emit({ type: 'bounce', x: e.x, y: e.y, z: e.z });
       if (e.bounces > DISC_BOUNCES) e.dead = true;
@@ -112,7 +144,9 @@ export const seekerEntity: EntityBehavior = {
     const target = e.target >= 0 ? world.karts[e.target] : null;
     if (target) steerSeeker(e, target, world, dt);
     move(e, world, dt);
+    if (hitAnimal(e, world)) return;
     if (bounceOffWalls(e, world) && !target) e.dead = true;
+    if (bounceOffGears(e, world)) e.dead = true;
     followGround(e, world, dt);
   },
   onTouch: discTouch('seeker'),
@@ -200,6 +234,7 @@ export const bombItem: ItemBehavior = {
 const explode = (e: Entity, world: RaceWorld): void => {
   e.dead = true;
   world.events.emit({ type: 'explosion', x: e.x, y: e.y, z: e.z, radius: BOMB_RADIUS });
+  world.animals.strike(e, BOMB_RADIUS, world);
   for (const kart of world.karts) {
     const inRange = Math.hypot(kart.x - e.x, kart.y - e.y, kart.z - e.z) < BOMB_RADIUS;
     if (inRange) hitKart(kart, e.owner, 'bomb', world);
@@ -213,6 +248,7 @@ export const bombEntity: EntityBehavior = {
     e.vz = damp(e.vz, 0, e.grounded ? 3.5 : 0.3, dt);
     move(e, world, dt);
     bounceOffWalls(e, world);
+    bounceOffGears(e, world);
     e.vy -= T.gravity * dt;
     e.y += e.vy * dt;
     const ground = world.track.groundHeight(e.cursor);
@@ -222,7 +258,7 @@ export const bombEntity: EntityBehavior = {
       e.y = ground + 0.7;
       e.vy = Math.abs(e.vy) > 5 ? -e.vy * 0.3 : 0;
     }
-    if (e.age + dt >= e.life) explode(e, world);
+    if (e.age + dt >= e.life || world.animals.isStruckBy(e, PROJECTILE_RADIUS)) explode(e, world);
     if (e.y < world.track.surfaceHeight(e.cursor) - T.fallDepth) e.dead = true;
   },
   onTouch: (e, _kart, world) => explode(e, world),

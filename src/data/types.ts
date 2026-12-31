@@ -74,7 +74,48 @@ export interface ZoneDef extends RangeDef {
   readonly surface: SurfaceKind;
 }
 
-export type ThemeId = 'coral' | 'canyon' | 'aurora' | 'neon';
+/** 水流或輸送帶。left、right 為橫向範圍（-1 到 1），省略代表整個路面。 */
+export interface FlowDef extends RangeDef {
+  /** 每秒帶動的公尺數；負值為逆向。 */
+  readonly speed: number;
+  readonly left?: number;
+  readonly right?: number;
+  readonly branch?: number;
+}
+
+/** 定時落下的重錘。 */
+export interface HammerDef {
+  readonly at: number;
+  readonly lane: number;
+  readonly halfWidth: number;
+  readonly period: number;
+  readonly phase: number;
+}
+
+/** 立在路面中央的巨大齒輪：窗口輪流掃過路面，實心部分會擋住去路。 */
+export interface GearGateDef {
+  readonly at: number;
+  /** 相鄰兩個窗口經過的間隔（秒）。 */
+  readonly period: number;
+  readonly phase: number;
+  /** 1 代表窗口由左往右掃。 */
+  readonly turn: 1 | -1;
+}
+
+/** 乳牛橫越路面的牧場通道，兩側圍欄會開門。 */
+export interface CrossingDef {
+  readonly at: number;
+  /** 每隔這麼久（秒）走過一次，實際時刻隨機。 */
+  readonly period: number;
+}
+
+/**
+ * 土撥鼠隨機探頭的路段，只能設在土地上：
+ * side 為主線該側（1 為右）的路邊草地，branch 為泥土岔路的編號。
+ */
+export type BurrowDef = RangeDef & { readonly period: number } & ({ readonly side: 1 | -1 } | { readonly branch: number });
+
+export type ThemeId = 'coral' | 'canyon' | 'aurora' | 'neon' | 'meadow' | 'abyss' | 'clockwork' | 'orbit';
 
 export interface ThemeDef {
   readonly id: ThemeId;
@@ -126,6 +167,13 @@ export interface TrackDef {
   readonly itemRows: readonly ItemRowDef[];
   readonly coinRows: readonly CoinRowDef[];
   readonly hazards: readonly HazardDef[];
+  readonly flows?: readonly FlowDef[];
+  readonly hammers?: readonly HammerDef[];
+  readonly gearGates?: readonly GearGateDef[];
+  readonly crossings?: readonly CrossingDef[];
+  readonly burrows?: readonly BurrowDef[];
+  /** 低重力的主線路段：跳得更遠、落得更慢。 */
+  readonly lightGravity?: readonly RangeDef[];
   /** 畫面上繞前進方向翻滾 360 度的主線路段；不影響路線、手感與成績。 */
   readonly roll?: RangeDef;
   readonly theme: ThemeDef;

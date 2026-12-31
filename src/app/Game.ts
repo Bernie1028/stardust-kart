@@ -1,6 +1,6 @@
 import { AudioEngine } from '../audio/AudioEngine';
 import { GameAudio } from '../audio/GameAudio';
-import type { SongId } from '../audio/music/types';
+import { THEME_SONG } from '../audio/themeSong';
 import { FixedLoop } from '../core/FixedLoop';
 import { Rng } from '../core/Rng';
 import { CHARACTERS, characterById } from '../data/characters';
@@ -20,6 +20,7 @@ import { TouchControls } from '../ui/TouchControls';
 import { UiManager, type Screen } from '../ui/UiManager';
 import { adviceFor, easierDifficulty } from './advice';
 import { AttractSession } from './AttractSession';
+import { draftTracks } from './drafts';
 import { cupFor, gpOutcome, isMirrorUnlocked, type GpOutcome } from './goals';
 import { ghostTarget } from './ghostTarget';
 import { GP_RULES } from './gpRules';
@@ -267,6 +268,7 @@ export class Game {
 
   private showTrackScreen(showroom: ShowroomView | null): void {
     this.ui.show(trackScreen({
+      tracks: this.raceMode === 'single' ? draftTracks() : undefined,
       icons: this.icons, hasProgress: this.savedGrandPrix() !== null, mode: this.raceMode, save: this.save.state, bestTime: (track) => bestTimeOn(this.save.state, track),
       onDifficulty: (difficulty) => this.save.update({ difficulty }),
       mirror: isMirrorUnlocked(this.save.state) ? this.mirror : null, onMirror: (on) => { this.mirror = on; },
@@ -374,7 +376,7 @@ export class Game {
       return session;
     });
     const session = this.race;
-    this.audio.playSong(track.theme.id as SongId);
+    this.audio.playSong(THEME_SONG[track.theme.id]);
     const label = this.grandPrix ? `星塵盃 第 ${this.grandPrix.raceIndex + 1} 戰` : timeTrial ? '計時挑戰' : `單場競速・${difficulty.name}`;
     if (session?.stage === 'intro') this.ui.show(introScreen(track, label, () => session.skipIntro()));
   }

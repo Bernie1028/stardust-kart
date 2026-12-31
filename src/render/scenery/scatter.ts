@@ -1,6 +1,7 @@
 import { Color, Euler, InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type Group, type Material } from 'three';
 import type { Rng } from '../../core/Rng';
 import type { ThemeDef } from '../../data/types';
+import { isOnCowPath } from '../../sim/race/animals';
 import type { Track } from '../../sim/track/Track';
 import type { RoadRoll } from '../track/RoadRoll';
 import type { RoadField, RoadQuery } from '../environment/RoadField';
@@ -30,7 +31,8 @@ export interface ScatterOptions {
   readonly tilt?: number;
   readonly sink?: number;
   readonly castShadow?: boolean;
-  readonly tint?: readonly string[];
+  /** 隨機挑選的顏色，或依位置決定；回傳 null 代表此處不放。 */
+  readonly tint?: readonly string[] | ((x: number, z: number, edge: number) => string | null);
 }
 
 const CHUNK = 130;
@@ -51,16 +53,20 @@ export const scatter = (ctx: SceneryContext, options: ScatterOptions): void => {
       const spot = pickSpot(ctx, minEdge, maxEdge);
       const { edge } = field.query(spot.x, spot.z, true, query);
       if (edge < minEdge || edge > maxEdge) continue;
+      if (minEdge > 1 && isOnCowPath(ctx.track, spot.x, spot.z, 1.5)) continue;
       const y = terrain.heightAt(spot.x, spot.z);
       if (y < minHeight || y > maxHeight) continue;
       const slope = Math.hypot(terrain.heightAt(spot.x + 2, spot.z) - y, terrain.heightAt(spot.x, spot.z + 2) - y) / 2;
       if (slope > (options.maxSlope ?? 0.8)) continue;
+      const placed = typeof options.tint === 'function' ? options.tint(spot.x, spot.z, edge) : undefined;
+      if (placed === null) continue;
       const tilt = options.tilt ?? 0.06;
       const rotation = new Quaternion().setFromEuler(new Euler(rng.range(-tilt, tilt), rng.range(0, Math.PI * 2), rng.range(-tilt, tilt)));
       const matrix = new Matrix4().compose(new Vector3(spot.x, y - (options.sink ?? 0.1), spot.z), rotation, new Vector3().setScalar(rng.range(...options.scale)));
       const key = `${Math.floor(spot.x / CHUNK)},${Math.floor(spot.z / CHUNK)}`;
       const list = chunks.get(key) ?? [];
-      list.push({ matrix, tint: options.tint ? new Color(rng.pick(options.tint)) : null });
+      const color = Array.isArray(options.tint) ? rng.pick<string>(options.tint) : placed;
+      list.push({ matrix, tint: color ? new Color(color) : null });
       chunks.set(key, list);
       break;
     }

@@ -14,6 +14,9 @@ import { stepKart } from '../kart/physics';
 import { applyBoost } from '../kart/status';
 import { TUNING } from '../kart/tuning';
 import { Track } from '../track/Track';
+import { createGearGates, updateGearGates, type GearGate } from './gearGate';
+import { createHammers, updateHammers, type Hammer } from './hammers';
+import { Animals } from './animals';
 import { createHazards, createPickups, updateHazards, updatePickups, type Hazard, type Pickup } from './pickups';
 import { estimateFinishTime, updateStandings } from './standings';
 
@@ -56,6 +59,9 @@ export class RaceWorld implements KartContext {
   readonly player: Kart | null;
   readonly pickups: readonly Pickup[];
   readonly hazards: readonly Hazard[];
+  readonly hammers: readonly Hammer[];
+  readonly gearGates: readonly GearGate[];
+  readonly animals: Animals;
   readonly raceLength: number;
   readonly speedScale: number;
   entities: Entity[] = [];
@@ -80,6 +86,9 @@ export class RaceWorld implements KartContext {
     this.order = [...this.karts];
     this.pickups = setup.mode === 'timeTrial' ? createPickups(this.track).filter((p) => p.kind === 'coin') : createPickups(this.track);
     this.hazards = createHazards(this.track);
+    this.hammers = createHammers(this.track);
+    this.gearGates = createGearGates(this.track);
+    this.animals = new Animals(this.track, setup.mode === 'timeTrial' ? 0 : setup.seed);
     this.placeOnGrid();
     if (setup.mode === 'timeTrial') this.player?.items.push({ id: 'turbo3', uses: TIME_TRIAL_TURBOS });
     updateHazards(this);
@@ -95,6 +104,7 @@ export class RaceWorld implements KartContext {
     }
     this.time += dt;
     updateHazards(this);
+    updateHammers(this);
     for (const kart of this.karts) {
       const input = this.inputFor(kart, playerInput, dt);
       updateKartItems(kart, input, this, dt);
@@ -102,6 +112,8 @@ export class RaceWorld implements KartContext {
       stepKart(kart, input, this, dt);
     }
     resolveKartCollisions(this.karts, this);
+    updateGearGates(this);
+    this.animals.update(this, dt);
     updateEntities(this, dt);
     updatePickups(this, dt);
     for (const kart of this.karts) this.updateProgress(kart, dt);

@@ -61,4 +61,28 @@ export const LOOKS: Readonly<Record<ThemeId, Look>> = {
     shafts: 0.12, shaftColor: tint('#8f9cff'), softFrom: 190,
     grade: { shadows: [1.02, 1.0, 1.1], highlights: [1.0, 1.01, 1.02], saturation: 1.05, contrast: 0.08 },
   },
+  meadow: {
+    rim: tint('#fff1e2', 1.2), fill: tint('#a9c8f2'), bounce: tint('#cfe0a0'), fillIntensity: 1.15,
+    reflection: 0.75, reflectedGround: tint('#a8c878', 0.8), cityGlow: 0, roadRoughness: 0.85,
+    shafts: 0.5, shaftColor: tint('#ffe6cf'), softFrom: 150,
+    grade: { shadows: [1.0, 0.99, 1.06], highlights: [1.03, 1.0, 0.985], saturation: 1.06, contrast: 0.06 },
+  },
+  abyss: {
+    rim: tint('#8ff5ea', 1.5), fill: tint('#2f93a8'), bounce: tint('#28585a'), fillIntensity: 1.5,
+    reflection: 0.7, reflectedGround: tint('#12404a', 0.8), cityGlow: 0, roadRoughness: 0.8,
+    shafts: 0.6, shaftColor: tint('#8feee4'), softFrom: 70,
+    grade: { shadows: [0.9, 1.03, 1.08], highlights: [0.97, 1.02, 1.0], saturation: 1.06, contrast: 0.12 },
+  },
+  clockwork: {
+    rim: tint('#ffd9a0', 1.7), fill: tint('#7d93ad'), bounce: tint('#b05a2a'), fillIntensity: 1.35,
+    reflection: 1.25, reflectedGround: tint('#6a3a1c', 0.8), cityGlow: 0, roadRoughness: 0.42,
+    shafts: 0.5, shaftColor: tint('#ffd9a0'), softFrom: 170,
+    grade: { shadows: [0.95, 1.0, 1.07], highlights: [1.03, 1.0, 0.95], saturation: 1.02, contrast: 0.12 },
+  },
+  orbit: {
+    rim: tint('#dcecff', 1.6), fill: tint('#5b78b8'), bounce: tint('#c98f5e'), fillIntensity: 0.55,
+    reflection: 0.5, reflectedGround: tint('#a87a52', 0.5), cityGlow: 0, roadRoughness: 0.45,
+    shafts: 0, shaftColor: tint('#ffffff'), softFrom: 260,
+    grade: { shadows: [0.96, 0.99, 1.08], highlights: [1.01, 1.0, 0.99], saturation: 1.05, contrast: 0.16 },
+  },
 };

@@ -1,7 +1,8 @@
 import type { ItemId } from '../data/types';
+import type { AnimalKind } from './race/animals';
 
 export type BoostKind = 'drift' | 'pad' | 'item' | 'start' | 'trick' | 'draft';
-export type HitCause = 'disc' | 'seeker' | 'slime' | 'bomb' | 'emp' | 'rush' | 'hazard';
+export type HitCause = 'disc' | 'seeker' | 'slime' | 'bomb' | 'emp' | 'rush' | 'hazard' | 'cow' | 'groundhog';
 
 /** 模擬層對外的唯一輸出管道：渲染、音訊、UI 都只訂閱這些事件。 */
 export type SimEvent =
@@ -24,6 +25,7 @@ export type SimEvent =
   | { type: 'itemUse'; kart: number; item: ItemId }
   | { type: 'coin'; kart: number }
   | { type: 'explosion'; x: number; y: number; z: number; radius: number }
+  | { type: 'animalHit'; kind: AnimalKind; x: number; y: number; z: number }
   | { type: 'bounce'; x: number; y: number; z: number }
   | { type: 'emp'; kart: number }
   | { type: 'fall'; kart: number }

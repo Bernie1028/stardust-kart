@@ -69,6 +69,13 @@ export const bindEventEffects = ({ world, views, particles, camera, calm, flash 
     on('shieldBreak', (e) => burstAt(e.kart, FIREWORK[2], 30, 8)),
     on('itemBox', (e) => burstAt(e.kart, FIREWORK[Math.floor(Math.random() * 4)], 18, 8)),
     on('coin', (e) => burstAt(e.kart, GOLD, 6, 4)),
+    on('animalHit', (e) => {
+      burst(e.x, e.y, e.z, FIREWORK[1], 16, 7);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        particles.emitSmoke({ x: e.x, y: e.y, z: e.z, vx: Math.cos(a) * 3, vy: 1.2, vz: Math.sin(a) * 3, life: 0.6, size: 0.7, grow: 2.2, color: SMOKE, alpha: 0.4, drag: 3 });
+      }
+    }),
     on('bounce', (e) => burst(e.x, e.y, e.z, FIREWORK[3], 8, 6)),
     on('emp', () => {
       flash(0.75);

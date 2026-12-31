@@ -113,9 +113,10 @@ const disposeMaterial = (material: Material): void => {
 /** 釋放整個場景樹的 GPU 資源。貼圖重複釋放無害；仍被使用時會自動重新上傳。 */
 export const disposeTree = (root: Object3D): void => {
   root.traverse((node) => {
-    const { geometry, material } = node as Partial<Mesh>;
+    const { geometry, material, customDepthMaterial } = node as Partial<Mesh>;
     geometry?.dispose();
     for (const m of [material ?? []].flat()) disposeMaterial(m);
+    customDepthMaterial?.dispose();
     if (node instanceof InstancedMesh) node.dispose();
   });
 };

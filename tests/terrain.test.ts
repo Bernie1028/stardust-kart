@@ -1,8 +1,10 @@
 import { Texture } from 'three';
 import { expect, test } from 'vitest';
 import { ALL_TRACKS as TRACKS, MIRROR_TRACKS } from '../src/data/tracks';
+import { DRAFT_TRACKS } from '../src/data/tracks/drafts';
 import { RoadField } from '../src/render/environment/RoadField';
 import { Terrain } from '../src/render/environment/Terrain';
+import { THEME_TRAITS } from '../src/render/traits';
 import { Track } from '../src/sim/track/Track';
 
 const STEP = 4.5;
@@ -23,8 +25,8 @@ const heightSteps = (terrain: Terrain): number[] => {
   return steps.sort((a, b) => a - b);
 };
 
-// 霓虹天際懸在空中，沒有地形
-test.each(TRACKS.filter((def) => def.theme.id !== 'neon').map((def) => [def.name, def] as const))('%s 的地形沒有垂直高牆，也不會蓋住路面', (_name, def) => {
+// 懸在空中或室內的賽道沒有地形
+test.each([...TRACKS, ...DRAFT_TRACKS].filter((def) => !THEME_TRAITS[def.theme.id].floating).map((def) => [def.name, def] as const))('%s 的地形沒有垂直高牆，也不會蓋住路面', (_name, def) => {
   const track = new Track(def);
   const terrain = new Terrain(def.theme, new RoadField(track), new Texture());
   const steps = heightSteps(terrain);

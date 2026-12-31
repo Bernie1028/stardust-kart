@@ -4,8 +4,11 @@ import { ITEM_BEHAVIORS } from '../items/registry';
 import { MAX_SLOTS } from '../items/ItemSystem';
 import type { Kart, KartInput } from '../kart/Kart';
 import type { RaceWorld } from '../race/RaceWorld';
+import { COW, lateralAfter } from '../race/animals';
+import { isHammerDeadly, type Hammer } from '../race/hammers';
 import type { Branch } from '../track/Track';
 import { DriftPlanner } from './DriftPlanner';
+import { GearPlanner } from './GearPlanner';
 
 const LOOKAHEAD_BASE = 7;
 const LOOKAHEAD_PER_SPEED = 0.42;
@@ -16,6 +19,14 @@ const SCAN_RANGE = 34;
 const EDGE_MARGIN = 1.7;
 const OPEN_EDGE_MARGIN = 4.5;
 const AVOID_WIDTH = 2.9;
+const COW_WIDTH = 4.2;
+/** 比 AVOID_WIDTH 寬，靠路邊的土撥鼠才會從路中央那側閃過。 */
+const GROUNDHOG_WIDTH = 3;
+const HAMMER_MARGIN = 2;
+/** 估計到達時間的誤差（秒）：重錘在這段時間前後會落下就閃開。 */
+const HAMMER_SLACK = 0.3;
+/** 提早這麼遠選擇順向的輸送帶。 */
+const FLOW_LOOKAHEAD = 22;
 const BRANCH_APPROACH = 40;
 /** 開始考慮是否走岔路的距離。 */
 const BRANCH_DECIDE = 60;
@@ -42,12 +53,14 @@ export class AiDriver {
   /** 最近一次在哪條岔路、第幾圈做過決定；同一個路口每圈只決定一次。 */
   private decided: { readonly branch: Branch; readonly lap: number } | null = null;
   private readonly drift: DriftPlanner;
+  private readonly gears: GearPlanner;
   private stuckTime = 0;
   private reverseTime = 0;
   private itemDelay = 0;
 
   constructor(private readonly kart: Kart, private readonly world: RaceWorld, private readonly difficulty: DifficultyDef) {
     this.drift = new DriftPlanner(kart, difficulty, world.rng);
+    this.gears = new GearPlanner(kart, world, difficulty);
     this.personalLane = world.rng.range(-1.6, 1.6);
     this.packOffset = world.rng.range(-55, 22);
   }
@@ -116,9 +129,9 @@ export class AiDriver {
   private updateLane(dt: number): void {
     const { kart, world } = this;
     const { cursor } = kart;
-    let desired = this.personalLane;
-    let bestScore = 0;
     const line = cursor.ribbon.racingLine[cursor.index];
+    let desired = this.flowLane(line) ?? this.personalLane;
+    let bestScore = 0;
 
     for (const pickup of world.pickups) {
       if (pickup.cooldown > 0 || pickup.ribbon !== cursor.ribbon) continue;
@@ -132,23 +145,66 @@ export class AiDriver {
         desired = pickup.lateral - line;
       }
     }
-    desired = this.avoid(desired + line) - line;
+    const wanted = this.avoid(desired + line);
+    const lane = this.gears.chooseLane(wanted);
+    // 穿過齒輪需要準確的位置，改以目標點的行車線換算；其他時候沿用目前位置
+    desired = lane - (this.gears.isActive ? this.lineAhead() : line);
     this.laneOffset = damp(this.laneOffset, desired, 2.6, dt);
+  }
+
+  private lineAhead(): number {
+    const { ribbon, s } = this.kart.cursor;
+    return ribbon.racingLine[ribbon.indexAt(ribbon.wrapS(s + this.reach))];
+  }
+
+  /** 行車目標點離車輛的距離。 */
+  private get reach(): number {
+    return LOOKAHEAD_BASE + Math.max(0, this.kart.speed) * LOOKAHEAD_PER_SPEED;
+  }
+
+  /** 左右兩側流向不同時，靠向較快的一側；沒有差別則為 null。 */
+  private flowLane(line: number): number | null {
+    const { track } = this.world;
+    const { ribbon, s } = this.kart.cursor;
+    const ahead = ribbon.wrapS(s + FLOW_LOOKAHEAD);
+    const lane = ribbon.hw[ribbon.indexAt(ahead)] / 2;
+    const gain = track.flowAt(ribbon, ahead, lane) - track.flowAt(ribbon, ahead, -lane);
+    return gain === 0 ? null : Math.sign(gain) * lane - line;
+  }
+
+  /** 依目前車速估計到達時，重錘是否正在落下或壓在地面。 */
+  private willBeStruck(hammer: Hammer): boolean {
+    const arrival = this.world.time + this.aheadOf(hammer.s) / Math.max(8, this.kart.speed);
+    return [-HAMMER_SLACK, 0, HAMMER_SLACK].some((slack) => isHammerDeadly(hammer, arrival + slack));
   }
 
   private avoid(lane: number): number {
     const { kart, world, difficulty } = this;
     let result = lane;
-    const dodge = (s: number, lateral: number): void => {
+    const dodge = (s: number, lateral: number, width = AVOID_WIDTH): void => {
       const ahead = this.aheadOf(s);
       if (ahead < 1 || ahead > SCAN_RANGE * (0.5 + difficulty.aiSkill * 0.5)) return;
       const gap = result - lateral;
-      if (Math.abs(gap) < AVOID_WIDTH) result = lateral + (gap >= 0 ? AVOID_WIDTH : -AVOID_WIDTH);
+      if (Math.abs(gap) >= width) return;
+      // 靠近路緣的障礙只能從路中央那側閃過
+      const isBlocked = Math.abs(lateral + Math.sign(gap || 1) * width) > kart.cursor.ribbon.hw[kart.cursor.index] - EDGE_MARGIN;
+      const nearer = gap >= 0 ? 1 : -1;
+      const side = isBlocked && width > AVOID_WIDTH ? -Math.sign(lateral) || nearer : nearer;
+      result = lateral + side * width;
     };
     for (const e of world.entities) {
       if ((e.kind === 'slime' || e.kind === 'bomb') && e.cursor.ribbon === kart.cursor.ribbon) dodge(e.cursor.s, e.cursor.lateral);
     }
-    if (kart.cursor.ribbon === world.track.main) for (const h of world.hazards) dodge(h.s, h.lateral);
+    if (kart.cursor.ribbon === world.track.main) {
+      for (const h of world.hazards) dodge(h.s, h.lateral);
+      for (const h of world.hammers) if (this.willBeStruck(h)) dodge(h.s, h.lateral, h.halfWidth + HAMMER_MARGIN);
+    }
+    for (const animal of world.animals.list) {
+      if (animal.ribbon !== kart.cursor.ribbon) continue;
+      if (animal.kind === 'groundhog' ? animal.mound > 0 : Math.abs(animal.lateral) < kart.cursor.ribbon.hw[kart.cursor.index] + COW.halfLength) {
+        dodge(animal.s, lateralAfter(animal, this.aheadOf(animal.s) / Math.max(8, kart.speed)), animal.kind === 'cow' ? COW_WIDTH : GROUNDHOG_WIDTH);
+      }
+    }
     if (kart.rushing) return result;
     for (const other of world.karts) {
       if (other === kart || other.cursor.ribbon !== kart.cursor.ribbon) continue;
@@ -168,7 +224,7 @@ export class AiDriver {
     const { kart, world } = this;
     const { track } = world;
     const { cursor } = kart;
-    const reach = LOOKAHEAD_BASE + Math.max(0, kart.speed) * LOOKAHEAD_PER_SPEED;
+    const { reach } = this;
     let ribbon = cursor.ribbon;
     let s = cursor.s + reach;
 
@@ -207,12 +263,13 @@ export class AiDriver {
     input.brake = 0;
     input.steer = clamp(error * STEER_GAIN, -1, 1);
     input.drift = false;
-    this.drift.update(input, wanted, dt, !this.isAtFork());
+    this.drift.update(input, wanted, dt, !this.isAtFork() && !this.gears.isActive);
     // 空中按下甩尾鍵可做特技
     if (!this.drift.isActive && kart.trickReady && !kart.tricked && world.rng.chance(difficulty.aiSkill * 0.12)) input.drift = true;
 
     const turnDemand = Math.abs(this.curvatureAhead()) * kart.speed;
     if (turnDemand > MAX_TURN_RATE && Math.abs(error) > 0.3 && kart.comet <= 0) input.throttle = 0;
+    this.gears.pace(input);
   }
 
   /** 前方一段路的平均曲率，近處權重較高。 */
@@ -231,7 +288,7 @@ export class AiDriver {
   /** 卡住時倒車脫困。回傳是否正在處理。 */
   private recover(input: KartInput, error: number, dt: number): boolean {
     const { kart } = this;
-    this.stuckTime = Math.abs(kart.speed) < STUCK_SPEED && !kart.stunned ? this.stuckTime + dt : 0;
+    this.stuckTime = Math.abs(kart.speed) < STUCK_SPEED && !kart.stunned && !this.gears.isWaiting ? this.stuckTime + dt : 0;
     if (this.stuckTime > STUCK_TIME) {
       this.reverseTime = REVERSE_TIME;
       this.stuckTime = 0;
@@ -246,6 +303,11 @@ export class AiDriver {
   }
 
   private useItems(input: KartInput, dt: number): void {
+    // 等齒輪時加速會抓錯時機
+    if (this.gears.isWaiting) {
+      input.useItem = false;
+      return;
+    }
     const { kart, world, difficulty } = this;
     input.useItem = false;
     input.aimBack = false;

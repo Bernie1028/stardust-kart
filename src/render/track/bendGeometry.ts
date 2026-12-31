@@ -29,6 +29,10 @@ export const bendGeometry = (source: BufferGeometry, roll: RoadRoll): BufferGeom
   if (bent.length === 0) return source;
 
   const fine = new TessellateModifier(MAX_EDGE, MAX_SPLITS).modify(pick(flat, bent));
+  // 細分工具只保留標準屬性；其餘補零（翻滾路段沒有岔路接合）
+  for (const [name, { itemSize }] of Object.entries(flat.attributes)) {
+    if (!fine.hasAttribute(name)) fine.setAttribute(name, new BufferAttribute(new Float32Array(fine.getAttribute('position').count * itemSize), itemSize));
+  }
   const [points, normals] = [fine.getAttribute('position'), fine.getAttribute('normal')];
   const v = new Vector3();
   for (let i = 0; i < points.count; i++) {

@@ -19,12 +19,15 @@ export interface GrainStyle {
 /** 各種表面的細節。遠處由貼圖縮小層級自動淡化成單色，不會閃爍。 */
 export const GRAIN = {
   asphalt: { relief: 'grain', size: 1.1, tone: 0.6, bump: 0.1, gloss: 0.1 },
+  hull: { relief: 'grain', size: 2.6, tone: 0.09, bump: 0.02, gloss: 0.12 },
   wetAsphalt: { relief: 'grain', size: 1.1, tone: 0.6, bump: 0.06, gloss: 0.1 },
   ground: { relief: 'grain', size: 1.3, tone: 0.6, bump: 0.6 },
   rock: { relief: 'rock', size: 3.2, tone: 0.7, bump: 1 },
   boulder: { relief: 'rock', size: 3.2, tone: 0.7, bump: 1, local: true },
   concrete: { relief: 'grain', size: 1.1, tone: 0.36, bump: 0.16, gloss: 0.3 },
   plant: { relief: 'fibre', size: 0.8, tone: 0.5, bump: 0.7, local: true },
+  /** 沿路延伸的木板，以世界座標貼附。 */
+  plank: { relief: 'fibre', size: 1.4, tone: 0.4, bump: 0.5 },
   wood: { relief: 'fibre', size: 0.9, tone: 0.6, bump: 0.7, local: true },
   fur: { relief: 'fur', size: 0.56, tone: 0.62, bump: 1.7, local: true },
   cloth: { relief: 'weave', size: 0.3, tone: 0.24, bump: 0.6, local: true },

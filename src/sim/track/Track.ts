@@ -2,6 +2,7 @@ import { clamp, inverseLerp, loopDelta, mod } from '../../core/math';
 import type { ControlPoint, SurfaceKind, TrackDef } from '../../data/types';
 import { joinBranch } from './joinBranch';
 import { Ribbon, type Projection } from './Ribbon';
+import { createFlow, flowSpeedAt, LIGHT_GRAVITY, rangeOn, type Flow, type SRange } from './zones';
 
 /** 物件在賽道上的位置追蹤；車輛與投射物各持有一個。 */
 export interface TrackCursor {
@@ -40,11 +41,6 @@ export interface BoostPad {
   readonly lateral: number;
 }
 
-interface SRange {
-  readonly from: number;
-  readonly to: number;
-}
-
 export type GroundSurface = SurfaceKind | 'offroad' | 'void';
 
 export const VOID_HEIGHT = -1e6;
@@ -70,6 +66,8 @@ export class Track {
   readonly ribbons: readonly Ribbon[];
   readonly ramps: readonly Ramp[];
   readonly pads: readonly BoostPad[];
+  readonly flows: readonly Flow[];
+  readonly lightGravity: readonly SRange[];
   readonly length: number;
   private readonly zones: readonly (SRange & { surface: SurfaceKind })[];
   private readonly gaps: readonly SRange[];
@@ -107,8 +105,10 @@ export class Track {
     };
     this.ramps = def.ramps.map((r) => ({ ...place(r), halfWidth: r.halfWidth, length: r.length, height: r.height }));
     this.pads = def.boostPads.map(place);
-    this.zones = def.zones.map((z) => ({ ...this.range(z), surface: z.surface }));
-    this.gaps = def.gaps.map((g) => this.range(g));
+    this.zones = def.zones.map((z) => ({ ...rangeOn(this.main, z), surface: z.surface }));
+    this.gaps = def.gaps.map((g) => rangeOn(this.main, g));
+    this.flows = (def.flows ?? []).map((flow) => createFlow(this.ribbonOf(flow.branch), flow));
+    this.lightGravity = (def.lightGravity ?? []).map((range) => rangeOn(this.main, range));
   }
 
   ribbonOf(branch: number | undefined): Ribbon {
@@ -233,6 +233,16 @@ export class Track {
     return false;
   }
 
+  /** 水流或輸送帶沿前進方向的速度；沒有則為 0。 */
+  flowAt(ribbon: Ribbon, s: number, lateral: number): number {
+    return this.flows.length === 0 ? 0 : flowSpeedAt(this.flows, ribbon, s, lateral);
+  }
+
+  /** 此處重力相對於一般路段的倍率；只作用於主線。 */
+  gravityAt({ ribbon, mainS }: TrackCursor): number {
+    return ribbon === this.main && this.lightGravity.some(({ from, to }) => mainS >= from && mainS <= to) ? LIGHT_GRAVITY : 1;
+  }
+
   /** 掉落後的重生位置；落在跳台或缺口時移到缺口之後，避免重複掉落。 */
   safeRespawnS(mainS: number): number {
     for (const gap of this.gaps) {
@@ -249,10 +259,6 @@ export class Track {
       if (this.fitScore(ribbon, this.candidate, y, margin) < 1) return true;
     }
     return false;
-  }
-
-  private range(def: { from: number; to: number }): SRange {
-    return { from: this.main.distanceAt(def.from), to: this.main.distanceAt(def.to) };
   }
 
   private inGap(cursor: TrackCursor): boolean {

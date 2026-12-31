@@ -3,7 +3,10 @@ import { clamp, lerp, smoothstep } from '../../core/math';
 import type { ThemeDef, ThemeId } from '../../data/types';
 import { editShader } from '../shading';
 import { applyGrain, GRAIN } from '../surface';
+import { applyCaustics } from '../caustics';
+import { THEME_TRAITS } from '../traits';
 import { DistantRoads } from './DistantRoads';
+import { applyFlowerFields } from './flowerFields';
 import type { RoadField, RoadQuery, RoadSample } from './RoadField';
 import { TERRAIN_PROFILES, type TerrainProfile } from './terrainProfiles';
 
@@ -19,7 +22,7 @@ const FAR_BLEND_END = 50;
 const NO_ROAD: RoadQuery = { edge: 400, height: 4 };
 const DETAIL_SCALE = 1 / 9;
 /** 峭壁水平岩層的明暗強度。 */
-const STRATA: Readonly<Record<ThemeId, number>> = { coral: 0.25, canyon: 0.26, aurora: 0.08, neon: 0 };
+const STRATA: Readonly<Record<ThemeId, number>> = { coral: 0.25, canyon: 0.26, aurora: 0.08, neon: 0, meadow: 0, abyss: 0.3, clockwork: 0, orbit: 0 };
 
 const cliffNormals = ShaderChunk.normal_fragment_maps.replace(
   /texture2D\( normalMap, vNormalMapUv \)/g, 'mix( texture2D( normalMap, vNormalMapUv ), texture2D( normalMap, sideUv ), steep )',
@@ -148,6 +151,8 @@ export class Terrain {
     geometry.setAttribute('position', new BufferAttribute(position, 3));
     geometry.setAttribute('uv', new BufferAttribute(uv, 2));
     geometry.setAttribute('color', new BufferAttribute(color, 3));
+    // 只有花田需要知道離路面多遠
+    if (theme.id === 'meadow') geometry.setAttribute('aEdge', new BufferAttribute(edges, 1));
     geometry.setIndex(new BufferAttribute(index, 1));
     geometry.computeVertexNormals();
     return geometry;
@@ -190,6 +195,8 @@ export class Terrain {
         float band = smoothstep(0.1, 0.5, fract(layer)) * smoothstep(1.0, 0.6, fract(layer));
         diffuseColor.rgb *= 1.0 + (band - 0.55) * steep * ${strata.toFixed(2)};`,
       );
+      if (theme.id === 'meadow') applyFlowerFields(shader);
+      if (THEME_TRAITS[theme.id].caustics) applyCaustics(shader);
     });
     return material;
   }
