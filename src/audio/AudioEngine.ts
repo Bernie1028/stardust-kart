@@ -2,6 +2,7 @@ import type { InstrumentRack } from './music/instruments';
 import { Sequencer } from './music/Sequencer';
 import { SONGS } from './music/songs';
 import type { SongId } from './music/types';
+import { PlaybackKeeper } from './PlaybackKeeper';
 
 const LOOKAHEAD = 0.25;
 const FADE = 0.35;
@@ -59,9 +60,6 @@ export const createRack = (context: BaseAudioContext, output: AudioNode, noise: 
   return { context, output, send, noise };
 };
 
-/** 沒有使用者操作或裝置忙碌時瀏覽器會拒絕；下次操作會再試。 */
-const ignoreRejection = (): void => undefined;
-
 /** 音訊總控：混音匯流排、音量與配樂播放。 */
 export class AudioEngine {
   readonly context: AudioContext;
@@ -70,6 +68,7 @@ export class AudioEngine {
   /** 比賽中的音效，暫停時單獨靜音。 */
   readonly raceBus: GainNode;
   readonly noise: AudioBuffer;
+  private readonly keeper: PlaybackKeeper;
   private readonly musicBus: GainNode;
   private readonly musicDuck: GainNode;
   private readonly musicPause: GainNode;
@@ -79,6 +78,7 @@ export class AudioEngine {
 
   constructor(musicVolume: number, sfxVolume: number) {
     this.context = new AudioContext({ latencyHint: 'interactive' });
+    this.keeper = new PlaybackKeeper(this.context);
     const limiter = this.context.createDynamicsCompressor();
     limitPeaks(limiter);
     const trim = this.context.createGain();
@@ -101,9 +101,14 @@ export class AudioEngine {
     if (this.context.state === 'running') this.sequencer?.scheduleUntil(this.context.currentTime + LOOKAHEAD);
   }
 
+  /** 音訊被系統打斷時自動恢復；需由外部定時呼叫。 */
+  keepPlaying(): void {
+    this.keeper.tick();
+  }
+
   /** 瀏覽器規定需由使用者操作觸發；重複呼叫無害。 */
   unlock(): void {
-    if (this.context.state !== 'running') this.context.resume().catch(ignoreRejection);
+    this.keeper.unlock();
   }
 
   setVolumes(music: number, sfx: number): void {
@@ -114,8 +119,7 @@ export class AudioEngine {
 
   /** 離開頁面時停止一切聲音並保留播放位置。 */
   setSuspended(suspended: boolean): void {
-    const change = suspended ? this.context.suspend() : this.context.resume();
-    change.catch(ignoreRejection);
+    this.keeper.setActive(!suspended);
   }
 
   /** 比賽暫停：比賽音效靜音、配樂轉小，介面音效照常。 */

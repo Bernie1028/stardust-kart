@@ -7,8 +7,8 @@ import { RaceAudio } from './RaceAudio';
 import { SFX, type SfxId } from './sfx/library';
 import { playSound, type PlayOptions } from './sfx/synth';
 
-/** 排定配樂的間隔（毫秒）。 */
-const MUSIC_TICK = 60;
+/** 排定配樂與檢查播放狀態的間隔（毫秒）。 */
+const AUDIO_TICK = 60;
 
 /** 一場比賽的聲音。 */
 export interface RaceSound {
@@ -34,7 +34,11 @@ export class GameAudio {
       this.warn(error);
     }
     this.engine = engine;
-    if (engine) setInterval(() => this.attempt((e) => e.scheduleMusic()), MUSIC_TICK);
+    if (!engine) return;
+    setInterval(() => {
+      this.attempt((e) => e.keepPlaying());
+      this.attempt((e) => e.scheduleMusic());
+    }, AUDIO_TICK);
   }
 
   /** 瀏覽器規定需由使用者操作觸發；重複呼叫無害。 */
