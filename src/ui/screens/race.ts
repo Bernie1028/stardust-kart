@@ -105,5 +105,6 @@ export const podiumScreen = (icons: IconSet, outcome: GpOutcome, difficulty: str
     h('div', { class: 'podium-score' }, cupImage(icons, outcome.rank), h('div', {}, starRow(outcome.stars), h('strong', {}, `${outcome.points} 分`)),
       outcome.isBest && h('b', { class: 'best-tag' }, '最佳成績')),
     h('p', {}, outcome.goal),
+    outcome.unlocksMirror && h('p', { class: 'unlock-note' }, '鏡像賽道已解鎖！可在單場競速與計時挑戰選擇'),
     actionRow(actions))),
 });

@@ -20,7 +20,7 @@ import { TouchControls } from '../ui/TouchControls';
 import { UiManager, type Screen } from '../ui/UiManager';
 import { adviceFor, easierDifficulty } from './advice';
 import { AttractSession } from './AttractSession';
-import { cupFor, gpOutcome, type GpOutcome } from './goals';
+import { cupFor, gpOutcome, isMirrorUnlocked, type GpOutcome } from './goals';
 import { ghostTarget } from './ghostTarget';
 import { GP_RULES } from './gpRules';
 import { Haptics, SAMPLE_RUMBLE } from './Haptics';
@@ -65,6 +65,7 @@ export class Game {
   private raceMode: ModeId = 'grandPrix';
   private grandPrix: GrandPrix | null = null;
   private ghostChoice: GhostChoice = 'own';
+  private mirror = false;
   private attractIndex = 0;
   private transition: Promise<void> | null = null;
   private failed = false;
@@ -268,6 +269,7 @@ export class Game {
     this.ui.show(trackScreen({
       icons: this.icons, hasProgress: this.savedGrandPrix() !== null, mode: this.raceMode, save: this.save.state, bestTime: (track) => bestTimeOn(this.save.state, track),
       onDifficulty: (difficulty) => this.save.update({ difficulty }),
+      mirror: isMirrorUnlocked(this.save.state) ? this.mirror : null, onMirror: (on) => { this.mirror = on; },
       ghost: this.ghostChoice, onGhost: (choice) => { this.ghostChoice = choice; },
       onPick: (track) => {
         if (this.raceMode !== 'grandPrix') {

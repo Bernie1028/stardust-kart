@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { CHARACTERS } from '../src/data/characters';
 import { DIFFICULTIES, GP_POINTS } from '../src/data/difficulty';
 import { ITEMS } from '../src/data/items';
-import { TRACKS } from '../src/data/tracks';
+import { ALL_TRACKS as TRACKS } from '../src/data/tracks';
 
 const filesIn = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {

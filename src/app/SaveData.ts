@@ -1,5 +1,5 @@
 import { CHARACTERS } from '../data/characters';
-import { TRACKS } from '../data/tracks';
+import { ALL_TRACKS } from '../data/tracks';
 import type { DifficultyId, TrackDef } from '../data/types';
 import type { QualityId } from '../render/quality';
 import { HANDLING_REVISION } from '../sim/kart/tuning';
@@ -185,7 +185,7 @@ export const parseGhost = (raw: string | null): GhostData | null => {
 /** 去掉不再採用的計時紀錄，以及無法接續的大獎賽進度。 */
 const withoutOutdated = (save: SaveState): SaveState => ({
   ...save,
-  bestTimes: Object.fromEntries(TRACKS.filter((track) => bestTimeOn(save, track) !== undefined).map(({ id }) => [id, save.bestTimes[id]])),
+  bestTimes: Object.fromEntries(ALL_TRACKS.filter((track) => bestTimeOn(save, track) !== undefined).map(({ id }) => [id, save.bestTimes[id]])),
   grandPrix: save.grandPrix && GrandPrix.restore(save.grandPrix, GP_RULES) ? save.grandPrix : null,
 });
 
@@ -232,7 +232,7 @@ export class SaveStore {
 
   /** 失效的資料不留在玩家的設備上：刪除舊版、損毀、過期與不再使用的內容。幽靈車必須有對應的最佳時間。 */
   private removeUnusedKeys(hasSave: boolean): void {
-    const ghosts = TRACKS.filter((track) => this.current.bestTimes[track.id] && this.loadGhost(track));
+    const ghosts = ALL_TRACKS.filter((track) => this.current.bestTimes[track.id] && this.loadGhost(track));
     const inUse = new Set([...(hasSave ? [KEY] : []), ...ghosts.map(({ id }) => GHOST_KEY + id)]);
     for (const key of keysWithPrefix(PREFIX)) if (!inUse.has(key)) removeItem(key);
   }

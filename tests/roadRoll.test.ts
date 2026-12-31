@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, test } from 'vitest';
-import { TRACKS } from '../src/data/tracks';
+import { ALL_TRACKS as TRACKS } from '../src/data/tracks';
 import { NEON_SKYWAY } from '../src/data/tracks/neonSkyway';
 import { bendGeometry } from '../src/render/track/bendGeometry';
 import { RoadRoll } from '../src/render/track/RoadRoll';

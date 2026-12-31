@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { TRACKS } from '../src/data/tracks';
+import { ALL_TRACKS as TRACKS } from '../src/data/tracks';
 import { Track, VOID_HEIGHT } from '../src/sim/track/Track';
 
 /** 上下層至少隔這麼高，車輛、鏡頭與跳躍都不會碰到橋面。 */

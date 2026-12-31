@@ -8,12 +8,17 @@ export const cupFor = (rank: number | undefined): CupId | null => (rank === unde
 
 export const starsFor = (points: number): number => GP_STARS.filter((needed) => points >= needed).length;
 
+/** 任一難度拿到金盃後開放鏡像賽道；由獎盃推算，不另外存檔。 */
+export const isMirrorUnlocked = ({ trophies }: Pick<SaveState, 'trophies'>): boolean => Object.values(trophies).includes(1);
+
 export interface GpOutcome {
   readonly rank: number;
   readonly points: number;
   readonly stars: number;
   /** 獎盃或星星刷新了此難度的最佳成績。 */
   readonly isBest: boolean;
+  /** 這次奪冠首次解鎖了鏡像賽道。 */
+  readonly unlocksMirror: boolean;
   /** 給玩家的下一個目標。 */
   readonly goal: string;
   /** 奪冠後可挑戰的更高難度。 */
@@ -42,6 +47,7 @@ export const gpOutcome = (save: SaveState, gp: GrandPrix): GpOutcome => {
   return {
     rank, points, stars, challenge,
     isBest: (cupFor(rank) !== null && rank < bestRank) || stars > bestStars,
+    unlocksMirror: rank === 1 && !isMirrorUnlocked(save),
     goal: goalOf(gp, points, stars, challenge),
     patch: {
       trophies: { ...save.trophies, [difficulty]: Math.min(bestRank, rank) },

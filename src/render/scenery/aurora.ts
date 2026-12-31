@@ -9,6 +9,10 @@ import { createWindMaterial } from './wind';
 
 const SNOW_BOX = 70;
 const SNOWFLAKES = 2600;
+/** 小屋中心離護欄的距離，以及與任何一條路至少相隔的距離（小屋對角半徑約 3.8 公尺）。 */
+const CABIN_DISTANCE = 9;
+const CABIN_CLEARANCE = 5;
+export const CABINS_AT = [0.7, 2.4, 6.2, 10.4, 16.1];
 
 const crystalGeometry = (): BufferGeometry => {
   const builder = new GeoBuilder();
@@ -70,6 +74,16 @@ const addSnowfall = (ctx: SceneryContext): ((time: number) => void) => {
   };
 };
 
+/** 小屋預計蓋在這側；若那裡有另一段路就換邊，兩側都不行則不蓋。 */
+export const cabinSpot = ({ track: { main }, field }: Pick<SceneryContext, 'track' | 'field'>, s: number, preferred: 1 | -1): { p: Vector3; side: 1 | -1 } | null => {
+  for (const side of [preferred, -preferred as 1 | -1]) {
+    const p = new Vector3();
+    main.pointAt(s, side * (main.hw[main.indexAt(s)] + main.shoulder + CABIN_DISTANCE), p);
+    if (field.query(p.x, p.z, true, { edge: 0, height: 0 }).edge > CABIN_CLEARANCE) return { p, side };
+  }
+  return null;
+};
+
 /** 極光雪山：雪松、冰晶、小屋與飄雪。 */
 export const buildAurora: SceneryBuilder = (ctx) => {
   const tree = createWindMaterial(0.0009, {}, 0.2);
@@ -82,12 +96,12 @@ export const buildAurora: SceneryBuilder = (ctx) => {
   scatter(ctx, { geometry: snowmanGeometry(), material: new MeshStandardMaterial({ vertexColors: true }), count: 22, edge: [2.5, 9], scale: [0.8, 1.2], maxSlope: 0.35 });
   const wood = withGrain(new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 'wood');
   const lit = new MeshStandardMaterial({ vertexColors: true, emissive: new Color('#ffb04d'), emissiveIntensity: 2.6 });
-  for (const at of [0.7, 2.4, 6.2, 10.4, 16.1]) {
-    const p = new Vector3();
+  for (const at of CABINS_AT) {
     const { main } = ctx.track;
     const s = main.distanceAt(at);
-    const side = ctx.rng.chance(0.5) ? 1 : -1;
-    main.pointAt(s, side * (main.hw[main.indexAt(s)] + main.shoulder + 9), p);
+    const spot = cabinSpot(ctx, s, ctx.rng.chance(0.5) ? 1 : -1);
+    if (!spot) continue;
+    const { p, side } = spot;
     const y = (ctx.terrain?.heightAt(p.x, p.z) ?? p.y) - 0.3;
     // 門面朝向賽道
     const yaw = main.yawAt(s) + (side * Math.PI) / 2;

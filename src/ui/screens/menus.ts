@@ -2,7 +2,7 @@ import type { GhostChoice } from '../../app/medals';
 import { medalRow } from '../medals';
 import { CHARACTERS } from '../../data/characters';
 import { DIFFICULTIES } from '../../data/difficulty';
-import { TRACKS, trackById } from '../../data/tracks';
+import { MIRROR_TRACKS, TRACKS, trackById } from '../../data/tracks';
 import type { CharacterDef, DifficultyId, TrackDef } from '../../data/types';
 import type { IconSet } from '../../render/IconStudio';
 import { nextGoal } from '../../app/goals';
@@ -109,6 +109,9 @@ interface TrackOptions {
   readonly mode: ModeId;
   readonly save: SaveState;
   readonly bestTime: (track: TrackDef) => number | undefined;
+  /** 是否顯示鏡像賽道；null 為尚未解鎖。 */
+  readonly mirror: boolean | null;
+  readonly onMirror: (on: boolean) => void;
   readonly ghost: GhostChoice;
   readonly onGhost: (choice: GhostChoice) => void;
   readonly onDifficulty: (id: DifficultyId) => void;
@@ -122,9 +125,39 @@ interface PickerOption<T extends string> {
   readonly hint: string;
 }
 
+interface HeadSwitch {
+  readonly label: string;
+  /** null 為尚未解鎖，按下時只說明解鎖條件。 */
+  readonly on: boolean | null;
+  readonly hints: { readonly on: string; readonly off: string; readonly locked: string };
+  readonly onChange: (on: boolean) => void;
+}
+
+/** 選項列旁的獨立開關；按下後用 say 顯示說明。 */
+const headSwitch = ({ label, on: initial, hints: text, onChange }: HeadSwitch, say: (hint: string) => void): HTMLElement => {
+  let on = initial;
+  const toggle = button(on === null ? `${label} 🔒` : label, () => {
+    if (on === null) return say(text.locked);
+    on = !on;
+    mark();
+    say(on ? text.on : text.off);
+    onChange(on);
+  }, `seg${on === null ? ' is-locked' : ''}`);
+  if (on === null) {
+    toggle.setAttribute('aria-label', `${label}，尚未解鎖：${text.locked}`);
+    toggle.title = text.locked;
+  }
+  const mark = (): void => {
+    toggle.classList.toggle('is-on', on === true);
+    if (on !== null) toggle.setAttribute('aria-pressed', String(on));
+  };
+  mark();
+  return h('div', { class: 'segments' }, toggle);
+};
+
 /** 右上角的選項列，下方顯示目前選項的說明。 */
-const headPicker = <T extends string>(options: readonly PickerOption<T>[], selected: T, onChange: (id: T) => void): HTMLElement => {
-  const note = h('p');
+const headPicker = <T extends string>(options: readonly PickerOption<T>[], selected: T, onChange: (id: T) => void, extra?: HeadSwitch): HTMLElement => {
+  const note = h('p', { attrs: { 'aria-live': 'polite' } });
   const buttons = options.map((option) => button(option.name, () => choose(option), 'seg'));
   const mark = ({ id, hint }: PickerOption<T>): void => {
     options.forEach((option, i) => {
@@ -138,7 +171,7 @@ const headPicker = <T extends string>(options: readonly PickerOption<T>[], selec
     onChange(option.id);
   };
   mark(options.find((option) => option.id === selected)!);
-  return h('div', { class: 'difficulty' }, h('div', { class: 'segments' }, ...buttons), note);
+  return h('div', { class: 'difficulty' }, h('div', { class: 'head-options' }, h('div', { class: 'segments' }, ...buttons), extra && headSwitch(extra, (hint) => { note.textContent = hint; })), note);
 };
 
 const GHOST_OPTIONS: readonly PickerOption<GhostChoice>[] = [
@@ -146,9 +179,11 @@ const GHOST_OPTIONS: readonly PickerOption<GhostChoice>[] = [
   { id: 'demo', name: '追示範車', hint: '剛好在下一面獎牌的時間抵達，跟上它就能拿牌' },
 ];
 
-export const trackScreen = ({ icons, hasProgress, mode, save, bestTime, ghost, onGhost, onDifficulty, onPick, onBack }: TrackOptions): Screen => {
+const MIRROR_HINTS = { on: '路線左右相反，紀錄分開計算', off: '原本的路線', locked: '大獎賽任一難度奪冠後解鎖' };
+
+export const trackScreen = ({ icons, hasProgress, mode, save, bestTime, mirror, onMirror, ghost, onGhost, onDifficulty, onPick, onBack }: TrackOptions): Screen => {
   const grandPrix = mode === 'grandPrix';
-  const cards = TRACKS.map((def, i) => {
+  const cardsOf = (tracks: readonly TrackDef[]): HTMLElement[] => tracks.map((def, i) => {
     const canvas = h('canvas', { class: 'track-map' });
     drawTrackMap(canvas, new Track(def), 300, 11, '#ffffff', 'rgba(10,12,30,0.55)');
     const best = bestTime(def);
@@ -161,6 +196,16 @@ export const trackScreen = ({ icons, hasProgress, mode, save, bestTime, ghost, o
     card.style.cssText = style;
     return card;
   });
+  const grid = h('div', { class: 'track-grid' });
+  const showTracks = (mirrored: boolean): void => grid.replaceChildren(...cardsOf(mirrored ? MIRROR_TRACKS : TRACKS));
+  showTracks(mirror === true && !grandPrix);
+  const mirrorSwitch: HeadSwitch = {
+    label: '鏡像', on: mirror, hints: MIRROR_HINTS,
+    onChange: (on) => {
+      showTracks(on);
+      onMirror(on);
+    },
+  };
   const trophy = h('div');
   const showTrophy = (difficulty: DifficultyId): void => trophy.replaceChildren(cupRecord(icons, save, difficulty));
   showTrophy(save.difficulty);
@@ -171,8 +216,8 @@ export const trackScreen = ({ icons, hasProgress, mode, save, bestTime, ghost, o
   return {
     root: h('section', { class: 'screen track-screen' },
       screenHead(grandPrix ? '星塵盃' : mode === 'timeTrial' ? '計時挑戰' : '選擇賽道', onBack,
-        mode === 'timeTrial' ? headPicker(GHOST_OPTIONS, ghost, onGhost) : headPicker(DIFFICULTIES, save.difficulty, chooseDifficulty)),
-      h('div', { class: 'track-grid' }, ...cards),
+        mode === 'timeTrial' ? headPicker(GHOST_OPTIONS, ghost, onGhost, mirrorSwitch) : headPicker(DIFFICULTIES, save.difficulty, chooseDifficulty, grandPrix ? undefined : mirrorSwitch)),
+      grid,
       grandPrix && h('div', { class: 'gp-start' }, trophy, hasProgress && h('p', { class: 'gp-warning' }, '第一戰跑完後，會取代未完成的大獎賽'), button('開始大獎賽', () => onPick(TRACKS[0]), 'btn is-primary', { autofocus: '' })),
       MENU_HINTS()),
     onBack,

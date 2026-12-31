@@ -105,3 +105,29 @@ test('計時挑戰顯示獎牌門檻，沒有紀錄時由示範車帶路', async
   await drive(page);
   expect(errors).toEqual([]);
 });
+
+test('奪冠前鏡像賽道未解鎖；奪冠後能切換並開始比賽', async ({ page }) => {
+  const errors = watchErrors(page);
+  const mirror = page.getByRole('button', { name: /^鏡像/ });
+  const toTracks = async (): Promise<void> => {
+    await openTitle(page);
+    await page.getByRole('button', { name: '單場競速' }).click();
+    await page.locator('.char-card').first().click();
+  };
+  await useLowQuality(page);
+  await toTracks();
+  await mirror.click();
+  await expect(page.locator('.difficulty p')).toContainText('奪冠後解鎖');
+  await expect(page.locator('.track-card').first()).not.toContainText('鏡像');
+
+  await page.addInitScript(() => localStorage.setItem('stardust-kart/save-v1', JSON.stringify({ settings: { quality: 'low' }, trophies: { easy: 1 } })));
+  await toTracks();
+  await mirror.click();
+  await expect(mirror).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.track-card').first().click();
+  await expect(page.locator('.intro-screen h1')).toHaveText(`${TRACKS[0].name}・鏡像`);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.hud-time')).not.toHaveText('0:00.000');
+  await drive(page);
+  expect(errors).toEqual([]);
+});

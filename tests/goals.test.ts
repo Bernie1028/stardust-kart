@@ -40,6 +40,12 @@ describe('大獎賽結算', () => {
     expect(patch).toEqual({ trophies: { normal: 1 }, stars: { normal: 3 }, grandPrix: null });
   });
 
+  test('第一座金盃解鎖鏡像賽道，之後奪冠不再重複通知', () => {
+    expect(gpOutcome(empty, play([1, 1, 1, 1], 'easy')).unlocksMirror).toBe(true);
+    expect(gpOutcome(empty, play([2, 2, 2, 2])).unlocksMirror).toBe(false);
+    expect(gpOutcome({ ...empty, trophies: { easy: 1 } }, play([1, 1, 1, 1])).unlocksMirror).toBe(false);
+  });
+
   test('較差的成績不會蓋掉最佳紀錄，也不影響其他難度', () => {
     const save = { ...empty, trophies: { normal: 1, easy: 2 }, stars: { normal: 3, easy: 1 } };
     const { patch, isBest } = gpOutcome(save, play([5, 5, 5, 5]));

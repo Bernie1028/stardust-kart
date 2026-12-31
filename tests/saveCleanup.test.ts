@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { recordVersion, RETENTION_DAYS, SaveStore } from '../src/app/SaveData';
-import { TRACKS } from '../src/data/tracks';
+import { ALL_TRACKS as TRACKS } from '../src/data/tracks';
 
 const SAVE = 'stardust-kart/save-v1';
 const ghostKey = (id: string): string => `stardust-kart/ghost-v1/${id}`;
@@ -63,7 +63,7 @@ describe('更版', () => {
   test('只有一條賽道改版時，只刪除那一條的資料', async () => {
     vi.doMock('../src/data/tracks', async (original) => {
       const actual = await original<typeof import('../src/data/tracks')>();
-      return { ...actual, TRACKS: actual.TRACKS.map((t, i) => (i === 0 ? { ...t, revision: t.revision + 1 } : t)) };
+      return { ...actual, ALL_TRACKS: actual.ALL_TRACKS.map((t, i) => (i === 0 ? { ...t, revision: t.revision + 1 } : t)) };
     });
     const data = await openNextRelease(current());
     const kept = TRACKS.slice(1).map((t) => t.id);
@@ -109,7 +109,7 @@ describe('開啟遊戲時清理設備上的資料', () => {
 
   test('無法接續的大獎賽進度會刪除，可接續的保留', () => {
     const standings = ['momo', 'kiro', 'taro', 'nyx', 'gero', 'volt', 'rocco', 'pip'].map((character) => ({ character, points: 1, gained: 1 }));
-    const progress = { difficulty: 'normal', trackIds: TRACKS.map((t) => t.id), raceIndex: 1, playerId: 'kiro', standings };
+    const progress = { difficulty: 'normal', trackIds: TRACKS.slice(0, 4).map((t) => t.id), raceIndex: 1, playerId: 'kiro', standings };
     expect(open({ [SAVE]: JSON.stringify({ grandPrix: progress }) }).store.state.grandPrix).toEqual(progress);
     const { data } = open({ [SAVE]: JSON.stringify({ grandPrix: { ...progress, trackIds: ['old-track'] } }) });
     expect(saved(data).grandPrix).toBeNull();
