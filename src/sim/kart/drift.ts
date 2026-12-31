@@ -1,4 +1,4 @@
-import { lerpAngle } from '../../core/math';
+import { clamp, lerpAngle } from '../../core/math';
 import type { KartContext } from './context';
 import type { Kart, KartInput } from './Kart';
 import { applyBoost, cancelDrift } from './status';
@@ -10,6 +10,16 @@ const STEER_THRESHOLD = 0.25;
 export const driftPower = (tier: number): number => 0.92 + tier * 0.05;
 /** 由加速事件的強度還原甩尾階級。 */
 export const driftTierOf = (power: number): number => Math.round((power - 0.92) / 0.05);
+
+/** 甩尾中的轉向速率；inward 為往彎道內側打的程度（-1 到 1）。 */
+export const driftTurnRate = (inward: number): number =>
+  TUNING.driftBaseTurn + inward * (inward > 0 ? TUNING.driftSteerIn : TUNING.driftSteerOut);
+
+/** driftTurnRate 的反函數，供電腦車手換算方向盤。 */
+export const driftSteerFor = (rate: number): number => {
+  const extra = rate - TUNING.driftBaseTurn;
+  return clamp(extra / (extra > 0 ? TUNING.driftSteerIn : TUNING.driftSteerOut), -1, 1);
+};
 
 const tierFor = (charge: number): number => {
   let tier = 0;
@@ -60,9 +70,10 @@ export const updateDrift = (kart: Kart, input: KartInput, ctx: KartContext, dt: 
     return;
   }
   if (!kart.grounded) return;
-  const inside = Math.max(0, input.steer * kart.driftDir);
+  const inward = input.steer * kart.driftDir;
+  const cornering = clamp(driftTurnRate(inward) / TUNING.driftFullChargeTurn, 0, 1);
   // 操控好的車手集氣也較快
-  kart.driftCharge += dt * kart.handlingStat * (1 + inside * TUNING.driftInsideChargeBonus);
+  kart.driftCharge += dt * kart.handlingStat * (1 + Math.max(0, inward) * TUNING.driftInsideChargeBonus) * cornering;
   const tier = tierFor(kart.driftCharge);
   if (tier > kart.driftTier) {
     kart.driftTier = tier;

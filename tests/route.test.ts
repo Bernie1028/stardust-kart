@@ -3,16 +3,16 @@ import { SIM_DT } from '../src/core/FixedLoop';
 import { loopDelta, wrapAngle } from '../src/core/math';
 import { CHARACTERS } from '../src/data/characters';
 import { TRACKS } from '../src/data/tracks';
-import type { TrackDef } from '../src/data/types';
+import type { CharacterDef, TrackDef } from '../src/data/types';
 import { AiDriver } from '../src/sim/ai/AiDriver';
 import { neutralInput, type Kart } from '../src/sim/kart/Kart';
 import { applyBoost } from '../src/sim/kart/status';
 import { TUNING } from '../src/sim/kart/tuning';
 import { Track } from '../src/sim/track/Track';
-import { difficulty, makeWorld, record } from './helpers';
+import { difficulty, makeWorld, record, runToEnd } from './helpers';
 
 export type Route = 'main' | 'branch';
-interface RouteOptions { readonly skill?: number; readonly drift?: boolean; readonly boostAtEntry?: boolean; readonly seed?: number }
+interface RouteOptions { readonly skill?: number; readonly drift?: boolean; readonly boostAtEntry?: boolean; readonly seed?: number; readonly character?: CharacterDef }
 
 /** 過了岔路口才使用加速，兩條路線都已走在自己的路面上。 */
 const BOOST_AT = 75;
@@ -21,8 +21,8 @@ const forceRoute = (track: TrackDef, route: Route): TrackDef =>
   ({ ...track, branches: track.branches.map((b) => ({ ...b, aiChance: route === 'branch' ? 1 : 0 })) });
 
 /** 單獨跑完全程，固定走主線或岔路。boostAtEntry 在兩條路線的同一位置使用加速道具，才能公平比較。 */
-export const driveRoute = (def: TrackDef, route: Route, { skill = 0.62, drift = true, boostAtEntry = false, seed = 2 }: RouteOptions = {}) => {
-  const world = makeWorld({ grid: [CHARACTERS[1]], playerIndex: 0, seed }, forceRoute(def, route));
+export const driveRoute = (def: TrackDef, route: Route, { skill = 0.62, drift = true, boostAtEntry = false, seed = 2, character = CHARACTERS[1] }: RouteOptions = {}) => {
+  const world = makeWorld({ grid: [character], playerIndex: 0, seed }, forceRoute(def, route));
   const player = world.player!;
   const driver = new AiDriver(player, world, { ...difficulty('normal'), aiSkill: skill, aiDrift: drift ? 1 : 0 });
   const input = neutralInput();
@@ -75,6 +75,26 @@ describe.each(TRACKS.map((t) => [t.name, t] as const))('%s 的岔路', (_name, d
     expect(branch.falls).toBe(0);
     expect(gain).toBeGreaterThan(GAIN_RANGE[0]);
     expect(gain).toBeLessThan(GAIN_RANGE[1]);
+  });
+});
+
+describe('電腦車手在霓虹天際很少掉出賽道', () => {
+  const neon = TRACKS.find((track) => track.id === 'neon-skyway')!;
+
+  test.each([['easy'], ['normal'], ['hard']] as const)('難度 %s：八車比賽平均每場不到一次', (level) => {
+    const seeds = [1, 2, 3, 4, 5, 6];
+    const falls = seeds.reduce((sum, seed) => {
+      const world = makeWorld({ seed, difficulty: difficulty(level) }, neon);
+      const events = record(world, 'fall');
+      runToEnd(world);
+      return sum + events.length;
+    }, 0);
+    expect(falls).toBeLessThan(seeds.length);
+  });
+
+  test('每位角色獨自甩尾過彎，都不會從沒有護欄的內側衝出去', () => {
+    const falls = CHARACTERS.flatMap((character) => [1, 2, 3].map((seed) => driveRoute(neon, 'main', { seed, character }).falls));
+    expect(falls.reduce((sum, n) => sum + n)).toBe(0);
   });
 });
 

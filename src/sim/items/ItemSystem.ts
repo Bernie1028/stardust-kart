@@ -30,15 +30,17 @@ export const itemRow = (rank: number, fieldSize: number, gapToLeader: number): n
   return Math.max(1, Math.round(((byRank + byGap) / 2) * LAST_ROW));
 };
 
-export const rollItem = (row: number, rng: Rng): ItemId =>
-  rng.weighted(ITEM_IDS.map((id) => [id, ITEMS[id].weights[row]] as const));
+export const rollItem = (row: number, rng: Rng, excluded: ItemId | null = null): ItemId =>
+  rng.weighted(ITEM_IDS.filter((id) => id !== excluded).map((id) => [id, ITEMS[id].weights[row]] as const));
 
 export const startRoulette = (kart: Kart, world: RaceWorld): void => {
   if (kart.rouletteItem || kart.items.length >= MAX_SLOTS) return;
   const [leader] = world.standings;
   // 第一名完賽後進度停在終點，距離會被低估，因此視為差距最大
   const gap = leader.finished ? Infinity : leader.progress - kart.progress;
-  kart.rouletteItem = rollItem(itemRow(kart.rank, world.karts.length, gap), world.rng);
+  // 已有泡泡盾時不再抽到，否則領先者可以一面接一面地擋下所有攻擊
+  const hasShield = kart.shield > 0 || kart.items.some((item) => item.id === 'shield');
+  kart.rouletteItem = rollItem(itemRow(kart.rank, world.karts.length, gap), world.rng, hasShield ? 'shield' : null);
   kart.rouletteTime = ROULETTE_TIME;
 };
 

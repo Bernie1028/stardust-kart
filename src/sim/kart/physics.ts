@@ -1,7 +1,7 @@
 import { clamp, damp, dampAngle, wrapAngle } from '../../core/math';
 import { VOID_HEIGHT, type GroundSurface } from '../track/Track';
 import type { KartContext } from './context';
-import { updateDrift } from './drift';
+import { driftTurnRate, updateDrift } from './drift';
 import type { Kart, KartInput } from './Kart';
 import { applyBoost, cancelDrift, tickTimers } from './status';
 import { TUNING as T } from './tuning';
@@ -52,7 +52,7 @@ const updateSteering = (kart: Kart, input: KartInput, surface: GroundSurface, co
   const air = kart.grounded || kart.hopping ? 1 : 0.45;
   let rate: number;
   if (kart.driftDir !== 0) {
-    rate = kart.driftDir * (T.driftBaseTurn + kart.steer * kart.driftDir * T.driftSteerRange);
+    rate = kart.driftDir * driftTurnRate(kart.steer * kart.driftDir);
   } else {
     rate = kart.steer * T.turnRate * (1 - ratio * T.highSpeedTurnLoss) * 1.12 * (1 + Math.max(0, ratio - 1) * T.overspeedTurnGain);
   }

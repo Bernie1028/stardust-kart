@@ -29,7 +29,7 @@ jobs:
   # 瀏覽器測試與上線使用同一份建置結果
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -38,20 +38,47 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npm run e2e
       - uses: actions/upload-artifact@v7
-        if: failure()
         with:
-          name: e2e-failures
-          path: test-results
-          if-no-files-found: ignore
+          name: dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'
         with:
           path: dist
 
+  # 軟體繪圖一次只能跑一項，因此分散到多台機器；測試變多時增加 shard 即可
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - run: npm run e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-failures-${{ matrix.shard }}
+          path: test-results
+          if-no-files-found: ignore
+
   deploy:
-    needs: [unit, build]
+    needs: [unit, e2e]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

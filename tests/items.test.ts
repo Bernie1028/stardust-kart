@@ -46,6 +46,30 @@ describe('道具抽選', () => {
   });
 });
 
+describe('泡泡盾', () => {
+  const shareOf = (rank: number): number => ITEMS.shield.weights[rank - 1] / ITEM_IDS.reduce((sum, id) => sum + ITEMS[id].weights[rank - 1], 0);
+
+  test('第一名抽到的機率不到一成五', () => expect(shareOf(1)).toBeLessThan(0.15));
+
+  test.each([
+    ['正在使用', (kart: Kart) => { kart.shield = 5; }],
+    ['留在手上', (kart: Kart) => { kart.items.push({ id: 'shield', uses: 1 }); }],
+  ])('%s時不會再抽到', (_label, prepare) => {
+    const world = started();
+    const leader = world.standings[0];
+    const draws = (): Set<ItemId | null> => new Set(Array.from({ length: 200 }, () => {
+      leader.rouletteItem = null;
+      startRoulette(leader, world);
+      return leader.rouletteItem;
+    }));
+    leader.items.length = 0;
+    leader.shield = 0;
+    expect(draws().has('shield')).toBe(true);
+    prepare(leader);
+    expect(draws().has('shield')).toBe(false);
+  });
+});
+
 describe('依差距抽道具', () => {
   test('第一名永遠用領先者的權重，第二名以後不會', () => {
     expect(itemRow(1, 8, 0)).toBe(0);

@@ -1,7 +1,8 @@
-import { clamp, wrapAngle } from '../../core/math';
+import { wrapAngle } from '../../core/math';
 import type { Rng } from '../../core/Rng';
 import type { DifficultyDef } from '../../data/types';
 import type { Kart, KartInput } from '../kart/Kart';
+import { driftSteerFor } from '../kart/drift';
 import { TUNING } from '../kart/tuning';
 
 /** 彎道至少這麼急才值得開始甩尾。 */
@@ -20,6 +21,8 @@ const OVERSHOOT_NEAR_TIER = 0.44;
 const NEAR_TIER = 0.25;
 /** 小跳到進入甩尾最多等這麼久，逾時代表方向不足，放棄這次。 */
 const ENTRY_TIMEOUT = 0.6;
+const EDGE_SCAN = 8;
+const EDGE_RESERVE = 5;
 const ENTRY_STEER = 0.6;
 const MIN_SPEED = TUNING.driftMinSpeed * 1.35;
 
@@ -77,6 +80,7 @@ export class DriftPlanner {
     if (!kart.grounded || kart.driftHeld || kart.speed < MIN_SPEED) return;
     const curve = this.curvatureAt(4);
     const dir = Math.sign(curve);
+    if (this.nearOpenEdge(dir)) return;
     const turning = Math.abs(curve) > START_CURVATURE && this.errorTo(wantedYaw) * dir > START_ERROR;
     if (!turning || !this.rng.chance(0.03 + this.difficulty.aiSkill * 0.2)) return;
     const reachable = this.reachableTier(dir);
@@ -97,6 +101,7 @@ export class DriftPlanner {
     const { kart } = this;
     if (kart.driftDir === 0) return !this.engaged && this.entryTime < ENTRY_TIMEOUT;
     this.engaged = true;
+    if (this.nearOpenEdge(kart.driftDir)) return false;
     if (kart.driftTier >= this.goal) return false;
     const next = TUNING.driftTiers[kart.driftTier].charge;
     const limit = next - kart.driftCharge < NEAR_TIER ? OVERSHOOT_NEAR_TIER : OVERSHOOT;
@@ -107,7 +112,8 @@ export class DriftPlanner {
   private steerInDrift(wantedYaw: number): number {
     const { kart } = this;
     const rate = (this.curvatureAt(3) * kart.speed + this.errorTo(wantedYaw) * HEADING_GAIN) * kart.driftDir;
-    return kart.driftDir * clamp((rate / kart.handlingStat - TUNING.driftBaseTurn) / TUNING.driftSteerRange, -1, 1);
+    // 轉得太緩就集不到氣，寧可切內側一些再放開
+    return kart.driftDir * driftSteerFor(Math.max(rate / kart.handlingStat, TUNING.driftFullChargeTurn));
   }
 
   /** 右轉為正，而右轉時 yaw 遞減。 */
@@ -125,6 +131,13 @@ export class DriftPlanner {
     }
     const seconds = (end * ribbon.step) / kart.speed;
     return TUNING.driftTiers.filter((tier) => tier.charge / kart.handlingStat < seconds).length;
+  }
+
+  /** 內側沒有護欄又已經靠邊時，繼續甩尾會直接衝出賽道。 */
+  private nearOpenEdge(dir: number): boolean {
+    const { ribbon, index, lateral } = this.kart.cursor;
+    const open = dir > 0 ? ribbon.rightOpen : ribbon.leftOpen;
+    return open[ribbon.wrapIndex(index + EDGE_SCAN)] + open[index] > 0 && lateral * dir > ribbon.hw[index] - EDGE_RESERVE;
   }
 
   private curvatureAt(ahead: number): number {

@@ -1,5 +1,5 @@
 /** 手感改變到會影響計時成績時加 1；所有賽道的舊紀錄與幽靈車會隨之失效。 */
-export const HANDLING_REVISION = 2;
+export const HANDLING_REVISION = 3;
 
 /** 手感參數集中地。單位：公尺、秒、弧度。調整手感只需要改這個檔案。 */
 export const TUNING = {
@@ -22,13 +22,16 @@ export const TUNING = {
   /** 超過極速的部分補回多少轉向，加速時才不會衝出彎道。 */
   overspeedTurnGain: 0.8,
   grip: 15,
-  driftGrip: 4.6,
+  /** 越高，甩尾中行進方向越快跟上方向盤。 */
+  driftGrip: 7.5,
   iceGrip: 2.6,
 
   hopVelocity: 4.6,
   driftMinSpeed: 13,
   driftBaseTurn: 1.08,
-  driftSteerRange: 0.9,
+  /** 甩尾中往內側打到底增加的轉向，與往外側打到底減少的轉向；後者大於基本值，可稍微往外修。 */
+  driftSteerIn: 0.9,
+  driftSteerOut: 1.25,
   driftSpeedLoss: 0.03,
   /** 放開甩尾時車頭回正的比例，避免加速瞬間衝向彎道內側。 */
   driftReleaseAlign: 0.6,
@@ -39,6 +42,8 @@ export const TUNING = {
     { charge: 2.2, boost: 2.6 },
   ],
   driftInsideChargeBonus: 0.55,
+  /** 甩尾轉得比這更緩就開始減少集氣，直行或往外開時歸零，避免在直線上假裝甩尾來連續加速。 */
+  driftFullChargeTurn: 0.15,
 
   boostSpeed: 1.32,
   boostAccel: 5,

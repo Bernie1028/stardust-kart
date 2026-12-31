@@ -3,6 +3,8 @@ import { CHARACTERS } from '../src/data/characters';
 import { AURORA_PEAK } from '../src/data/tracks/auroraPeak';
 import { NEON_SKYWAY } from '../src/data/tracks/neonSkyway';
 import { applyBoost, hitKart } from '../src/sim/kart/status';
+import { driftSteerFor, driftTurnRate } from '../src/sim/kart/drift';
+import { wrapAngle } from '../src/core/math';
 import { TUNING } from '../src/sim/kart/tuning';
 import { makeSolo, makeWorld, record, run } from './helpers';
 
@@ -61,6 +63,40 @@ describe('甩尾', () => {
     const before = kartOf(world).cursor.lateral;
     run(world, 0.6, { throttle: 1, steer: 1 });
     expect(kartOf(world).cursor.lateral).toBeGreaterThan(before + 0.5);
+  });
+
+  test('甩尾中反打方向會很快修正路線，甚至能稍微往外側開', () => {
+    const turnAfter = (seconds: number): number => {
+      const world = makeSolo();
+      run(world, 2, { throttle: 1 });
+      run(world, 0.6, { throttle: 1, drift: true, steer: 1 });
+      run(world, seconds, { throttle: 1, drift: true, steer: -1 });
+      const before = kartOf(world).moveYaw;
+      run(world, 1 / 60, { throttle: 1, drift: true, steer: -1 });
+      expect(kartOf(world).driftDir).toBe(1);
+      return -wrapAngle(kartOf(world).moveYaw - before) * 60;
+    };
+    expect(turnAfter(0.25)).toBeLessThan(0.7);
+    expect(turnAfter(0.6)).toBeLessThan(0);
+  });
+
+  test('小幅反打修正路線照常集氣，反打到幾乎直行就不再集氣', () => {
+    const chargeIn = (steer: number): number => {
+      const world = makeSolo();
+      run(world, 2, { throttle: 1 });
+      run(world, 0.5, { throttle: 1, drift: true, steer: 1 });
+      const before = kartOf(world).driftCharge;
+      run(world, 0.5, { throttle: 1, drift: true, steer });
+      expect(kartOf(world).driftDir).toBe(1);
+      return kartOf(world).driftCharge - before;
+    };
+    expect(chargeIn(-0.4)).toBeCloseTo(chargeIn(0));
+    expect(chargeIn(driftSteerFor(0))).toBeCloseTo(0);
+    expect(chargeIn(-1)).toBe(0);
+  });
+
+  test('電腦車手換算的方向盤與實際甩尾轉向一致', () => {
+    [-1, -0.4, 0, 0.6, 1].forEach((inward) => expect(driftSteerFor(driftTurnRate(inward))).toBeCloseTo(inward));
   });
 
   test('低速無法進入甩尾', () => {

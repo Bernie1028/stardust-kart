@@ -209,6 +209,14 @@ export class Track {
     return this.gaps.some((gap) => s >= gap.from && s <= gap.to);
   }
 
+  /** 主線前方 distance 公尺內是否有需要飛越的缺口。 */
+  isGapAhead(mainS: number, distance: number): boolean {
+    return this.gaps.some((gap) => {
+      const ahead = loopDelta(mainS, gap.from, this.length);
+      return ahead > 0 && ahead < distance;
+    });
+  }
+
   onBoostPad(cursor: TrackCursor): boolean {
     for (const pad of this.pads) {
       if (pad.ribbon !== cursor.ribbon) continue;

@@ -12,12 +12,17 @@ const LOOKAHEAD_PER_SPEED = 0.42;
 const STEER_GAIN = 2.8;
 const MAX_TURN_RATE = 1.75;
 const SCAN_RANGE = 34;
+/** 目標點離路緣的距離；沒有護欄時多留一些，因為朝前方目標直線開會切進彎道內側。 */
+const EDGE_MARGIN = 1.7;
+const OPEN_EDGE_MARGIN = 4.5;
 const AVOID_WIDTH = 2.9;
 const BRANCH_APPROACH = 40;
 /** 開始考慮是否走岔路的距離。 */
 const BRANCH_DECIDE = 60;
 /** 過入口這麼遠，兩條路已經分開：在岔路上就走到底，還在主線就放棄，否則會對著隔牆轉向。 */
 const BRANCH_COMMIT = 40;
+/** 缺口前這段距離不放慢，否則較慢的對手會跳不過去。 */
+const GAP_RUN_UP = 90;
 const STUCK_SPEED = 3;
 const STUCK_TIME = 1.4;
 const REVERSE_TIME = 0.9;
@@ -65,7 +70,8 @@ export class AiDriver {
     // 落後時追趕、領先時放慢；幅度有限，玩家開得好仍能拉開差距
     const catchUp = clamp(gap / 130, -1, 1);
     const band = catchUp > 0 ? catchUp * 0.07 : catchUp * 0.05;
-    kart.paceScale = difficulty.aiPace + band * difficulty.rubberBand;
+    const pace = difficulty.aiPace + band * difficulty.rubberBand;
+    kart.paceScale = world.track.isGapAhead(kart.cursor.mainS, GAP_RUN_UP) ? Math.max(1, pace) : pace;
   }
 
   private updateBranch(): void {
@@ -178,8 +184,8 @@ export class AiDriver {
       }
     }
     const index = ribbon.indexAt(s);
-    const limit = Math.max(0.5, ribbon.hw[index] - 1.7);
-    ribbon.pointAt(s, clamp(ribbon.racingLine[index] + this.laneOffset, -limit, limit), this.target);
+    const limitOn = (open: Uint8Array): number => Math.max(0.5, ribbon.hw[index] - (open[index] ? OPEN_EDGE_MARGIN : EDGE_MARGIN));
+    ribbon.pointAt(s, clamp(ribbon.racingLine[index] + this.laneOffset, -limitOn(ribbon.leftOpen), limitOn(ribbon.rightOpen)), this.target);
   }
 
   private drive(input: KartInput, dt: number): void {
