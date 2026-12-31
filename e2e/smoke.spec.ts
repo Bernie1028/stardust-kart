@@ -27,6 +27,8 @@ for (const track of TRACKS) {
     await useLowQuality(page);
     await openTitle(page);
     await startRace(page, track.name);
+    // 還沒撿到道具時，道具欄縮在角落
+    await expect(page.locator('.hud-item-0')).toHaveClass(/is-empty/);
     await drive(page);
     await expectScenery(page);
     await page.keyboard.press('Escape');

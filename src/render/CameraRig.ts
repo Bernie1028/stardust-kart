@@ -15,11 +15,21 @@ const HEIGHT = 2.95;
 const LOOK_HEIGHT = 1.35;
 const TV_SWITCH_DISTANCE = 75;
 const PORTRAIT_FOV_BONUS = 16;
+/** 結算時車輛離畫面中心的距離（1 為畫面邊緣）：橫放往左、直放往上，讓出名次表的位置。 */
+const ASIDE_LEFT = 0.54;
+const ASIDE_UP = 0.56;
+/** 直放時車輛占滿寬度，結算時稍微拉遠。 */
+const ORBIT_DISTANCE = 5.6;
+const PORTRAIT_ASIDE_DISTANCE = 7.6;
+const ASIDE_RATE = 3;
 
 /** 追尾、開場巡禮、完賽環繞與展示賽四種鏡頭。 */
 export class CameraRig {
   mode: CameraMode = 'chase';
   lookBack = false;
+  /** 結算畫面出現時設為 true，把車輛移到名次表旁邊。 */
+  aside = false;
+  private asideAmount = 0;
   private yaw = 0;
   private fov = BASE_FOV;
   private y = 0;
@@ -59,7 +69,7 @@ export class CameraRig {
     const rolling = this.roll?.contains(kart.cursor.ribbon, kart.cursor.s) ?? false;
     const mode = this.mode === 'tv' && rolling ? 'orbit' : this.mode;
     if (mode === 'intro') this.updateIntro();
-    else if (mode === 'orbit') this.updateOrbit(view);
+    else if (mode === 'orbit') this.updateOrbit(view, dt);
     else if (mode === 'tv') this.updateTv(view);
     else this.updateChase(kart, view, alpha, dt);
     if (rolling) this.hasTvSpot = false;
@@ -120,14 +130,25 @@ export class CameraRig {
     this.setFov(56);
   }
 
-  private updateOrbit(view: KartView): void {
+  private updateOrbit(view: KartView, dt: number): void {
     const target = view.root.position;
     const angle = view.yaw + 0.7 + this.modeTime * 0.35;
     const p = this.camera.position;
-    p.set(target.x + Math.sin(angle) * 5.6, target.y + 2.1, target.z + Math.cos(angle) * 5.6);
+    this.asideAmount = damp(this.asideAmount, this.aside ? 1 : 0, ASIDE_RATE, dt);
+    const distance = lerp(ORBIT_DISTANCE, this.camera.aspect < 1 ? PORTRAIT_ASIDE_DISTANCE : ORBIT_DISTANCE, this.asideAmount);
+    p.set(target.x + Math.sin(angle) * distance, target.y + 2.1, target.z + Math.cos(angle) * distance);
     this.look.set(target.x, target.y + 0.95, target.z);
     this.camera.lookAt(this.look);
     this.setFov(52);
+    this.turnAside(this.asideAmount);
+  }
+
+  /** 轉動鏡頭，使原本在正中央的車輛移到畫面的一側。 */
+  private turnAside(amount: number): void {
+    const { camera } = this;
+    const halfHeight = Math.tan((camera.fov * Math.PI) / 360);
+    if (camera.aspect < 1) camera.rotateX(-Math.atan(ASIDE_UP * amount * halfHeight));
+    else camera.rotateY(-Math.atan(ASIDE_LEFT * amount * halfHeight * camera.aspect));
   }
 
   /** 路邊固定機位，車輛遠離後切換到下一個位置。 */

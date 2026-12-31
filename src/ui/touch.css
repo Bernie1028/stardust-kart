@@ -53,6 +53,7 @@ html.is-touch .touch.is-active { display: block; }
 .touch .touch-drift[data-tier='3'] { box-shadow: 0 0 0 11px #e85cff; }
 .touch .touch-brake { right: calc(var(--drift) + var(--gap)); bottom: 0; width: var(--brake); height: var(--brake); font-size: clamp(16px, 2.5vmin, 20px); }
 .touch .touch-item { right: calc((var(--drift) - var(--item)) / 2); bottom: calc(var(--drift) + var(--gap)); width: var(--item); height: var(--item); border-radius: 28%; }
+.touch .touch-item:not(.is-filled, .is-pressed, .is-aiming-back):not(:has(.is-shown)) { border-color: rgba(255, 255, 255, 0.35); background: rgba(14, 16, 40, 0.32); }
 .touch .touch-item.is-filled { border-color: var(--sun); background: rgba(38, 42, 96, 0.8); }
 .touch .touch-item.is-filled.is-pressed { background: rgba(255, 210, 62, 0.92); }
 .touch .touch-item.is-aiming-back { transform: translateY(12px); border-color: var(--sky); }
@@ -172,7 +173,7 @@ html.is-touch .tap-hint { position: absolute; right: max(20px, var(--safe-r)); b
 html.is-touch .intro-card { margin-left: 0; padding-left: calc(var(--u) * 2.5); border-radius: 12px; }
 html.is-touch .pause-panel { padding: 14px 32px; gap: 8px; min-width: 260px; }
 html.is-touch .pause-panel h1 { font-size: 26px; }
-html.is-touch .result-screen { justify-content: safe center; }
+@media (min-aspect-ratio: 1/1) { html.is-touch .result-screen { justify-content: safe center; } }
 html.is-touch .result-list li { font-size: max(14px, calc(var(--u) * 1.6)); }
 html.is-touch .result-list small { font-size: 13px; }
 
@@ -193,8 +194,10 @@ html.is-touch .result-list small { font-size: 13px; }
   html.is-touch .track-card { padding: 10px; }
   html.is-touch .difficulty { display: flex; flex-direction: row-reverse; align-items: center; gap: 12px; }
   html.is-touch .difficulty p { margin: 0; max-width: 14em; }
-  html.is-touch .result-screen { align-items: stretch; background: rgba(10, 11, 34, 0.72); }
-  html.is-touch .result-list { width: 100%; grid-auto-flow: column; grid-template-rows: repeat(4, auto); grid-auto-columns: 1fr; gap: 6px 14px; }
+  html.is-touch .result-screen { gap: 10px; background: linear-gradient(270deg, rgba(10, 11, 34, 0.88) 45%, transparent 85%); }
+  html.is-touch .result-list { width: 64%; grid-auto-flow: column; grid-template-rows: repeat(4, auto); grid-auto-columns: minmax(0, 1fr); gap: 6px 8px; }
+  html.is-touch .result-list li { gap: 6px; padding: 3px 8px; font-size: 13px; white-space: nowrap; }
+  html.is-touch .result-list .face { width: 28px; height: 28px; }
   html.is-touch .result-actions { justify-content: flex-end; }
   html.is-touch .podium-screen { align-items: flex-end; background: none; }
   html.is-touch .podium-panel { width: 48%; }

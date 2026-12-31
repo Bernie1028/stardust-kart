@@ -172,6 +172,7 @@ export class Hud {
       if (this.changed(key, `${id}${rolling}`)) {
         slot.image.style.visibility = id ? 'visible' : 'hidden';
         if (id) slot.image.src = this.icons.items[id];
+        slot.root.classList.toggle('is-empty', id === null);
         slot.root.classList.toggle('is-rolling', rolling);
         slot.root.classList.toggle('is-filled', held);
         if (held) this.pop(slot.root);

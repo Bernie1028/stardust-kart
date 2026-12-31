@@ -111,6 +111,7 @@ export class RaceSession {
       this.hud.root.classList.add('is-finished');
     } else if (this.stage === 'celebrating' && this.elapsed > FINISH_CELEBRATION) {
       this.stage = 'done';
+      this.view.cameraRig.aside = true;
       this.hud.root.classList.add('is-hidden');
       this.options.onDone({ results: this.world.results(), ghost: this.recorder?.finish(player) ?? null, stats: this.coach.stats });
     }

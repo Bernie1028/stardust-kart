@@ -198,6 +198,10 @@ dd { margin-bottom: 0.9em; line-height: 1.55; }
 .hud-top-left { top: calc(var(--u) * 2); left: calc(var(--u) * 2.4); }
 .hud-items { display: flex; align-items: flex-end; gap: calc(var(--u) * 0.6); }
 .hud-item { position: relative; border-radius: 28%; background: rgba(14, 16, 40, 0.55); border: calc(var(--u) * 0.32) solid rgba(255, 255, 255, 0.65); display: grid; place-items: center; }
+/* 空欄位縮到角落；只縮放不改版面，下方的名次列才不會跟著跳動 */
+.hud-item { transform-origin: 0 0; transition: transform 0.18s ease-out, opacity 0.18s; }
+.hud-item.is-empty { transform: scale(0.42); opacity: 0.6; }
+.hud-item-1.is-empty { transform: scale(0); opacity: 0; }
 .hud-item-0 { width: calc(var(--u) * 9.4); height: calc(var(--u) * 9.4); }
 .hud-item-1 { width: calc(var(--u) * 5.6); height: calc(var(--u) * 5.6); }
 .hud-item.is-filled { border-color: var(--sun); background: rgba(38, 42, 96, 0.72); }
@@ -265,7 +269,8 @@ body:has(.pause-screen) .hud-coach { visibility: hidden; }
   .track-screen, .panel-screen { overflow-y: auto; justify-content: flex-start; }
   .track-grid { grid-template-columns: repeat(2, 1fr); }
   .help-grid { grid-template-columns: 1fr; }
-  .result-screen.podium-screen { justify-content: flex-end; align-items: center; }
+  .result-screen { justify-content: safe flex-end; background: linear-gradient(0deg, rgba(10, 11, 34, 0.88) 45%, transparent 72%); }
+  .result-screen.podium-screen { align-items: center; background: none; }
   .gp-start { flex-wrap: wrap; }
   .screen-head { flex-wrap: wrap; }
 }
