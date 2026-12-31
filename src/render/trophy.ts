@@ -23,7 +23,7 @@ const starGeometry = (radius: number, depth: number): ExtrudeGeometry => {
   return new ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: radius * 0.08, bevelThickness: depth * 0.4, bevelSegments: 2 });
 };
 
-/** 星塵盃獎盃，底部在原點，高約 1.9。 */
+/** 大獎賽獎盃，底部在原點，高約 1.9。 */
 export const createTrophy = (cup: CupId): Group => {
   const { body, star } = METAL[cup];
   const geometry = new GeoBuilder()

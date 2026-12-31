@@ -233,3 +233,10 @@ export interface DifficultyDef {
   /** 追趕機制強度。 */
   readonly rubberBand: number;
 }
+
+/** 一個盃賽，依序跑完各賽道後以總積分定名次。 */
+export interface GrandPrixDef {
+  readonly id: string;
+  readonly name: string;
+  readonly tracks: readonly TrackDef[];
+}

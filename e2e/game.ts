@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { GRAND_PRIX } from '../src/data/tracks';
 
 const SAVE_KEY = 'stardust-kart/save-v1';
 /** 整片單色的畫面只會有極少數顏色。 */
@@ -29,6 +30,8 @@ export const openTitle = async (page: Page): Promise<void> => {
 export const startRace = async (page: Page, trackName: string): Promise<void> => {
   await page.getByRole('button', { name: '單場競速' }).click();
   await page.locator('.char-card').first().click();
+  const cup = GRAND_PRIX.find(({ tracks }) => tracks.some((track) => track.name === trackName))!;
+  await page.getByRole('button', { name: cup.name, exact: true }).click();
   await page.locator('.track-card', { hasText: trackName }).click();
   await expect(page.locator('.intro-screen')).toBeVisible();
   await page.keyboard.press('Enter');

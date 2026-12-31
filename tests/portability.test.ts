@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { CHARACTERS } from '../src/data/characters';
 import { DIFFICULTIES, GP_POINTS } from '../src/data/difficulty';
 import { ITEMS } from '../src/data/items';
-import { ALL_TRACKS as TRACKS } from '../src/data/tracks';
+import { ALL_TRACKS as TRACKS, GRAND_PRIX } from '../src/data/tracks';
 
 const filesIn = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
@@ -36,7 +36,7 @@ describe('換引擎的三條規定', () => {
   });
 
   test('所有遊戲資料可無損轉成 JSON', () => {
-    const data = { TRACKS, CHARACTERS, ITEMS, DIFFICULTIES, GP_POINTS };
+    const data = { TRACKS, GRAND_PRIX, CHARACTERS, ITEMS, DIFFICULTIES, GP_POINTS };
     expect(JSON.parse(JSON.stringify(data))).toEqual(data);
   });
 });

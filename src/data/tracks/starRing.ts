@@ -1,6 +1,6 @@
-import type { TrackDef } from '../../types';
+import type { TrackDef } from '../types';
 
-/** 草稿：終盤賽道。低重力長跳接連飛越斷口，最後以翻滾跑道收尾。 */
+/** 終盤賽道。低重力長跳接連飛越斷口，最後以翻滾跑道收尾。 */
 export const STAR_RING: TrackDef = {
   id: 'star-ring', name: '星環軌道', tagline: '低重力長跳與翻滾跑道', stars: 4,
   revision: 1, laps: 3, scale: 1.12, hw: 9.5, shoulder: 1.6, bank: 6,
@@ -16,7 +16,7 @@ export const STAR_RING: TrackDef = {
   ],
   branches: [
     { from: 1.1, to: 6.3, hw: 5.4, surface: 'road', aiChance: 0.3,
-      points: [{ x: -38, z: 72, y: 51.5, bridge: true }, { x: -84, z: 92, y: 53.8, bridge: true }, { x: -146, z: 95, y: 57, bridge: true }, { x: -200, z: 84, y: 60, bridge: true }] },
+      points: [{ x: -38, z: 72, y: 51.5, bridge: true }, { x: -84, z: 92, y: 53.8, bridge: true }, { x: -146, z: 95, y: 57, bridge: true }, { x: -200, z: 90, y: 60, bridge: true }] },
   ],
   zones: [], gaps: [{ from: 6.62, to: 6.97 }, { from: 15.35, to: 15.62 }],
   boostPads: [{ at: 0.5, lane: 0 }, { at: 6.01, lane: 0 }, { at: 14.69, lane: 0 }, { at: 20.6, lane: 0.4 }],

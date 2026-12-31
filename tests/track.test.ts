@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { ALL_TRACKS } from '../src/data/tracks';
-import { DRAFT_TRACKS } from '../src/data/tracks/drafts';
+import { ALL_TRACKS as TRACKS } from '../src/data/tracks';
 import { Track, VOID_HEIGHT } from '../src/sim/track/Track';
 
-const TRACKS = [...ALL_TRACKS, ...DRAFT_TRACKS];
 /** 上下層至少隔這麼高，車輛、鏡頭與跳躍都不會碰到橋面。 */
 const MIN_CLEARANCE = 8;
 

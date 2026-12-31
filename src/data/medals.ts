@@ -9,6 +9,10 @@ const BASE_TIMES: MedalTimes = {
   'ember-canyon': { gold: 109, silver: 118, bronze: 125 },
   'aurora-peak': { gold: 98, silver: 107, bronze: 115 },
   'neon-skyway': { gold: 105, silver: 110, bronze: 118 },
+  'windmill-orchard': { gold: 93, silver: 100, bronze: 108 },
+  'sunken-temple': { gold: 105, silver: 113, bronze: 118 },
+  'clockwork-factory': { gold: 101, silver: 109, bronze: 117 },
+  'star-ring': { gold: 100, silver: 104, bronze: 110 },
 };
 
 /** 鏡像賽道的長度與彎道相同，沿用原賽道的門檻。 */

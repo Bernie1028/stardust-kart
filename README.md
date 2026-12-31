@@ -17,8 +17,8 @@ npm run preview    # 預覽正式版
 
 ## 內容
 
-- 大獎賽（四場積分，可中途離開再繼續；各難度有獎盃與三顆星，賽後有頒獎典禮）、單場競速、計時挑戰（含自己的幽靈車）
-- 四條賽道，各有岔路與獨立主題；大獎賽奪冠後開放左右相反的鏡像賽道；八名能力不同的車手；十種道具；三種難度
+- 大獎賽（兩個盃賽各四場積分，可中途離開再繼續；各盃賽與難度有獎盃與三顆星，賽後有頒獎典禮）、單場競速、計時挑戰（含自己的幽靈車）
+- 八條賽道，各有岔路與獨立主題；任一盃賽奪冠後開放左右相反的鏡像賽道；八名能力不同的車手；十種道具；三種難度
 - 三段甩尾集氣、起跑加速、尾流、跳台特技、金幣
 
 ## 操作
@@ -41,7 +41,7 @@ npm run preview    # 預覽正式版
 npm test                 # 全部測試，含重播比對
 npm run coverage         # 覆蓋率，core / data / sim 門檻 80%
 npm run build && npm run e2e   # 以已安裝的 Chrome 實際開啟正式版（SOFTWARE=1 可重現 CI 的軟體繪圖）
-bash tests/report.sh     # 四條賽道的平衡報表（勝率、撞牆、道具使用）
+bash tests/report.sh     # 各賽道的平衡報表（勝率、撞牆、道具使用）
 SKILL=coral-bay npx vitest run tests/skill.test.ts --disable-console-intercept   # 各程度玩家的名次
 BALANCE=1 npx vitest run tests/balance.test.ts --disable-console-intercept      # 手感與平衡數據
 ```

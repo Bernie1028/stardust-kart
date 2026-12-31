@@ -1,6 +1,6 @@
-import type { TrackDef } from '../../types';
+import type { TrackDef } from '../types';
 
-/** 草稿：深海遺跡。由海脊順流俯衝近 60 公尺進入海溝，閃過長隧道裡升降的石柱後沿岩壁爬回；捷徑較短，但要逆流而上。 */
+/** 深海遺跡。由海脊順流俯衝近 60 公尺進入海溝，閃過長隧道裡升降的石柱後沿岩壁爬回；捷徑較短，但要逆流而上。 */
 export const SUNKEN_TEMPLE: TrackDef = {
   id: 'sunken-temple', name: '沉沒神殿', tagline: '順流加速，逆流抄近路', stars: 3,
   revision: 1, laps: 3, scale: 1.05, hw: 9, shoulder: 4, bank: 5,

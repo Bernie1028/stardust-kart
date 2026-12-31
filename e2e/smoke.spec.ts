@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { TRACKS } from '../src/data/tracks';
+import { GRAND_PRIX, TRACKS } from '../src/data/tracks';
 import { drive, expectScenery, isAudioWarning, openTitle, startRace, useLowQuality, watchErrors } from './game';
 
 /** 故障確實發生過，而且只提醒一次、沒有其他錯誤。 */
@@ -90,15 +90,19 @@ test('更版後開啟遊戲，舊版資料會從設備刪除，獎盃與其他�
   expect(errors).toEqual([]);
 });
 
-test('計時挑戰顯示獎牌門檻，沒有紀錄時由示範車帶路', async ({ page }) => {
+test('計時挑戰顯示下一面獎牌，開場列出全部門檻；沒有紀錄時由示範車帶路', async ({ page }) => {
   const errors = watchErrors(page);
   await useLowQuality(page);
   await openTitle(page);
   await page.getByRole('button', { name: '計時挑戰' }).click();
   await page.locator('.char-card').first().click();
-  await expect(page.locator('.medal-row')).toHaveCount(TRACKS.length);
+  for (const { name, tracks } of [...GRAND_PRIX].reverse()) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.locator('.track-card strong')).toHaveText(tracks.map((track) => track.name));
+    await expect(page.locator('.medal-goal')).toHaveCount(tracks.length);
+  }
   await page.locator('.track-card').first().click();
-  await expect(page.locator('.intro-screen')).toBeVisible();
+  await expect(page.locator('.intro-screen .medal')).toHaveCount(3);
   await page.keyboard.press('Enter');
   await expect(page.locator('.hud-goal')).toContainText('示範車');
   await expect(page.locator('.hud-time')).not.toHaveText('0:00.000');
@@ -106,7 +110,39 @@ test('計時挑戰顯示獎牌門檻，沒有紀錄時由示範車帶路', async
   expect(errors).toEqual([]);
 });
 
-test('奪冠前鏡像賽道未解鎖；奪冠後能切換並開始比賽', async ({ page }) => {
+test('選擇第二個盃賽後，從它的第一戰開始', async ({ page }) => {
+  const errors = watchErrors(page);
+  const [, { name, tracks }] = GRAND_PRIX;
+  await useLowQuality(page);
+  await openTitle(page);
+  await page.getByRole('button', { name: /^大獎賽/ }).click();
+  await page.locator('.char-card').first().click();
+  await page.getByRole('button', { name, exact: true }).click();
+  await expect(page.locator('.course li')).toContainText(tracks.map((track) => track.name));
+  await page.getByRole('button', { name: '開始大獎賽' }).click();
+  await expect(page.locator('.intro-screen small')).toHaveText(`${name} 第 1 戰`);
+  await expect(page.locator('.intro-screen h1')).toHaveText(tracks[0].name);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.hud-time')).not.toHaveText('0:00.000');
+  await drive(page);
+  expect(errors).toEqual([]);
+});
+
+test('獎盃顯示在所選盃賽的難度按鈕上，並提示下一顆星', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('stardust-kart/save-v1', JSON.stringify({ settings: { quality: 'low' }, trophies: { normal: 1, 'wonder/easy': 2 }, stars: { normal: 3 } })));
+  await openTitle(page);
+  await page.getByRole('button', { name: /^大獎賽/ }).click();
+  await page.locator('.char-card').first().click();
+  const level = (name: string) => page.getByRole('group', { name: '難度' }).getByRole('button', { name });
+  await expect(level('標準')).toHaveAccessibleName(/金盃/);
+  await expect(page.locator('.star-goal')).not.toContainText('下一顆');
+  await page.getByRole('button', { name: GRAND_PRIX[1].name, exact: true }).click();
+  await expect(level('標準')).toHaveAccessibleName(/尚未獲得獎盃/);
+  await expect(level('休閒')).toHaveAccessibleName(/銀盃/);
+  await expect(page.locator('.star-goal')).toContainText('下一顆');
+});
+
+test('奪冠前不顯示鏡像開關；奪冠後能切換並開始比賽', async ({ page }) => {
   const errors = watchErrors(page);
   const mirror = page.getByRole('button', { name: /^鏡像/ });
   const toTracks = async (): Promise<void> => {
@@ -116,9 +152,8 @@ test('奪冠前鏡像賽道未解鎖；奪冠後能切換並開始比賽', async
   };
   await useLowQuality(page);
   await toTracks();
-  await mirror.click();
-  await expect(page.locator('.difficulty p')).toContainText('奪冠後解鎖');
-  await expect(page.locator('.track-card').first()).not.toContainText('鏡像');
+  await expect(page.locator('.track-card')).toHaveCount(GRAND_PRIX[0].tracks.length);
+  await expect(mirror).toHaveCount(0);
 
   await page.addInitScript(() => localStorage.setItem('stardust-kart/save-v1', JSON.stringify({ settings: { quality: 'low' }, trophies: { easy: 1 } })));
   await toTracks();

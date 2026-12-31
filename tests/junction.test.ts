@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { TRACKS } from '../src/data/tracks';
-import { DRAFT_TRACKS } from '../src/data/tracks/drafts';
 import { Junctions } from '../src/render/track/junction';
 import { Track } from '../src/sim/track/Track';
 
-const ALL = [...TRACKS, ...DRAFT_TRACKS].map((def) => [def.name, def] as const);
+const ALL = TRACKS.map((def) => [def.name, def] as const);
 
 describe.each(ALL)('%s 的岔路接合', (_name, def) => {
   const track = new Track(def);

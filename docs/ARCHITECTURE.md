@@ -55,9 +55,11 @@ core     數學、亂數、事件匯流排、固定步長迴圈
 
 ## 大獎賽、獎盃與星星
 
+- 盃賽定義在 `data/tracks/index.ts` 的 `GRAND_PRIX`（星塵盃、奇境盃），一開始就都能玩；`TRACKS` 由它展開。`app/gpRules` 由賽程判斷進度屬於哪個盃賽，並以 `resultKey` 產生獎盃與星星的存檔鍵：星塵盃只用難度，其他為「盃賽/難度」，因此只有一個盃賽時的存檔可直接沿用。未完成的進度只保留一份，另開大獎賽並跑完第一戰後會取代。
 - 每場一結束，`Game` 就把 `GrandPrix.snapshot()` 寫入存檔的 `grandPrix`；標題畫面以 `GrandPrix.restore` 接續。難度與車手存在這次大獎賽裡，不受選單目前的選擇影響。中途離開的那一戰要重新跑。
 - `SaveData` 只檢查格式；賽程或車手名單改版而無法接續時，`restore` 回傳 null，視同沒有進度。
 - `app/goals` 決定結算結果與下一個目標：獎盃看總名次，星星看總積分（門檻是 `data/difficulty.ts` 的 `GP_STARS`），各自保留最佳成績。
+- 選單只放當下決定用得到的資訊：獎盃與下一顆星在大獎賽的難度列，計時卡片只列下一面獎牌（完整門檻在開場畫面），鏡像開關解鎖後才出現，選項說明在切換時才顯示。顏色固定：白色為已選、黃色為鍵盤焦點、紅色為主要動作。
 - 頒獎典禮由 `render/PodiumView` 繪製，成績面板是 `ui/screens/race.ts` 的 `podiumScreen`。
 
 ## 上下雙層路線
@@ -70,7 +72,7 @@ core     數學、亂數、事件匯流排、固定步長迴圈
 
 `render/track/RoadRoll.ts` 是唯一的換算來源，`frameAt` 把平路座標換成翻滾後的位置與方向。路面模型由 `bendGeometry.ts` 切細後彎曲；車輛、幽靈車、道具、粒子、胎痕與追尾鏡頭則在每幀繪製時換算。日後在路面上新增會動的東西，也要經過 `carry`、`mapPoint` 或 `frameAt`。路段須避開岔路、斷橋、無護欄處、跳台、滾動障礙與起跑區（由 `tests/roadRoll.test.ts` 檢查）。
 
-## 路段機關與草稿賽道
+## 路段機關
 
 賽道資料有四種選填的路段規則，沒填的賽道行為與紀錄都不受影響：
 
@@ -83,7 +85,7 @@ core     數學、亂數、事件匯流排、固定步長迴圈
 
 相關常數在 `sim/track/zones.ts`、`sim/race/hammers.ts` 與 `sim/race/gearGate.ts`，刻意不放進 `TUNING`，以免舊紀錄失效。外觀在 `render/track/MechanicProps.ts`。
 
-製作中的賽道放在 `data/tracks/drafts/`，各有專屬主題與場景（春天花田、深海遺跡、巨型鐘錶內部、太空站），音樂暫時沿用現有曲目（`audio/themeSong.ts`）。以 `npm run dev` 啟動後在網址加上 `?drafts=1`，單場競速就會改列草稿；正式版不包含這些賽道資料，但場景程式碼會一起打包。`tests/drafts.test.ts` 檢查三種難度能否完賽、岔路秒差與機關規則。
+奇境盃的四條賽道使用這些機關，各有專屬主題與場景（春天花田、深海遺跡、巨型鐘錶內部、太空站），音樂暫時沿用現有曲目（`audio/themeSong.ts`）。`tests/trackRules.test.ts` 檢查掉落次數、岔路秒差與機關規則。
 
 ### 主題與場景
 
@@ -94,7 +96,7 @@ core     數學、亂數、事件匯流排、固定步長迴圈
 
 ## 鏡像賽道
 
-鏡像賽道由 `data/tracks/mirror.ts` 從原賽道換算（座標、左右側與橫向位置反轉），不另外維護資料；`revision` 與獎牌門檻沿用原賽道，紀錄與幽靈車則以 `-mirror` 編號分開保存。任一難度拿到金盃就解鎖，由獎盃推算（`app/goals.ts`），沒有額外存檔欄位。賽道資料新增與左右有關的欄位時，`mirrorOf` 也要一起處理。
+鏡像賽道由 `data/tracks/mirror.ts` 從原賽道換算（座標、左右側與橫向位置反轉），不另外維護資料；`revision` 與獎牌門檻沿用原賽道，紀錄與幽靈車則以 `-mirror` 編號分開保存。任一盃賽、任一難度拿到金盃就解鎖，由獎盃推算（`app/goals.ts`），沒有額外存檔欄位。賽道資料新增與左右有關的欄位時，`mirrorOf` 也要一起處理。
 
 ## 計時挑戰的獎牌與示範車
 
@@ -140,7 +142,7 @@ core     數學、亂數、事件匯流排、固定步長迴圈
 
 **角色**：在 `data/characters.ts` 加一筆。新的耳型或車型需在 `render/kart/` 的對應表補上造型。
 
-**賽道**：在 `data/tracks/` 新增檔案並加入 `index.ts`。控制點編號 `at` 可為小數，`lane` 為 -1（左）到 1（右）。執行賽道測試會檢查彎道半徑、岔路接合與 AI 是否能完賽；`MAP=輸出.svg npx vitest run tests/map.test.ts` 可輸出俯視圖。岔路兩端會自動順著主線方向銜接，並貼合主線的高度與傾斜（`sim/track/joinBranch.ts`）；`ROUTE=1 npx vitest run --disable-console-intercept --reporter=verbose tests/route.test.ts` 會比較岔路與主線每圈的秒差。銜接方式（`spline.ts`、`joinBranch.ts`、`Track.ts`）改變也會改變路線，但指紋測不到，須自行把各賽道的 `revision` 加 1。
+**賽道**：在 `data/tracks/` 新增檔案並加入 `index.ts` 的某個盃賽，接著補上 `data/medals.ts` 的門檻、`tests/revision.test.ts` 的指紋與重播基準。控制點編號 `at` 可為小數，`lane` 為 -1（左）到 1（右）。執行賽道測試會檢查彎道半徑、岔路接合與 AI 是否能完賽；`MAP=輸出.svg npx vitest run tests/map.test.ts` 可輸出俯視圖。岔路兩端會自動順著主線方向銜接，並貼合主線的高度與傾斜（`sim/track/joinBranch.ts`）；`ROUTE=1 npx vitest run --disable-console-intercept --reporter=verbose tests/route.test.ts` 會比較岔路與主線每圈的秒差。銜接方式（`spline.ts`、`joinBranch.ts`、`Track.ts`）改變也會改變路線，但指紋測不到，須自行把各賽道的 `revision` 加 1。
 
 **道具**：在 `data/types.ts` 的 `ItemId` 與 `data/items.ts` 加入定義，接著依編譯錯誤補上：`sim/items/behaviors`（效果與 AI 使用時機）、`render/items/models`（圖示）、`audio/RaceAudio`（音效）。
 

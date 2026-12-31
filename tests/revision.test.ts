@@ -13,6 +13,10 @@ const KNOWN: Readonly<Record<string, readonly [revision: number, fingerprint: st
   'ember-canyon': [3, 'cec54b098e'],
   'aurora-peak': [2, 'c00438136a'],
   'neon-skyway': [2, '12f84195df'],
+  'windmill-orchard': [1, '7721a3f5d7'],
+  'sunken-temple': [1, 'e6d17db7c2'],
+  'clockwork-factory': [1, '6e5b447a08'],
+  'star-ring': [1, 'fd5c92946c'],
   handling: [3, '66ed21b893'],
 };
 

@@ -45,7 +45,7 @@ const createFlowMaterial = (color: string, length: number, speed: number): Shade
     }`,
 });
 
-/** 水流、輸送帶、重錘與低重力路段。目前為草稿外觀，只求看得懂規則。 */
+/** 水流、輸送帶、重錘與低重力路段的外觀。 */
 export class MechanicProps {
   readonly group = new Group();
   private readonly flowMaterials: ShaderMaterial[] = [];

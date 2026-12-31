@@ -1,6 +1,6 @@
-import type { TrackDef } from '../../types';
+import type { TrackDef } from '../types';
 
-/** 草稿：直線接急彎的技術賽道。輸送帶要選邊，重錘要看時機；大跳台要飛越斷口，並從斷口中央大齒輪的窗口穿過。 */
+/** 直線接急彎的技術賽道。輸送帶要選邊，重錘要看時機；大跳台要飛越斷口，並從斷口中央大齒輪的窗口穿過。 */
 export const CLOCKWORK_FACTORY: TrackDef = {
   id: 'clockwork-factory', name: '發條工廠', tagline: '閃過重錘，飛越齒輪', stars: 3,
   revision: 1, laps: 3, scale: 1.2, hw: 9, shoulder: 1.6, bank: 5,
@@ -13,7 +13,7 @@ export const CLOCKWORK_FACTORY: TrackDef = {
   ],
   branches: [
     { from: 5.7, to: 10.3, hw: 5.2, surface: 'road', aiChance: 0.25,
-      points: [{ x: 238, z: 66, y: 45.6, bridge: true }, { x: 277, z: 62, y: 44.2, bridge: true }, { x: 303, z: 34, y: 42.8, bridge: true }] },
+      points: [{ x: 238, z: 66, y: 45.6, bridge: true }, { x: 277, z: 62, y: 44.2, bridge: true }, { x: 307, z: 32, y: 42.8, bridge: true }] },
   ],
   zones: [], gaps: [{ from: 11.81, to: 12.11 }],
   boostPads: [{ at: 1.1, lane: 0 }, { at: 11.48, lane: -0.62 }, { at: 11.48, lane: 0 }, { at: 11.48, lane: 0.62 }],

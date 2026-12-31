@@ -1,6 +1,6 @@
-import type { TrackDef } from '../../types';
+import type { TrackDef } from '../types';
 
-/** 草稿：寬路面的丘陵賽道。連續小丘讓玩家抓節奏，一段路接連做好幾次特技。 */
+/** 寬路面的丘陵賽道。連續小丘讓玩家抓節奏，一段路接連做好幾次特技。 */
 export const WINDMILL_ORCHARD: TrackDef = {
   id: 'windmill-orchard', name: '風車果園', tagline: '連續小丘，接連特技', stars: 2,
   revision: 1, laps: 3, scale: 1.2, hw: 9.5, shoulder: 5, bank: 5,
@@ -12,7 +12,7 @@ export const WINDMILL_ORCHARD: TrackDef = {
   ],
   branches: [
     { from: 2.3, to: 6.6, hw: 5.2, surface: 'dirt', aiChance: 0.25,
-      points: [{ x: 80, z: 162, y: 8 }, { x: 114, z: 134, y: 9 }, { x: 130, z: 92, y: 8.8 }, { x: 146, z: 52, y: 7.6 }] },
+      points: [{ x: 80, z: 168, y: 8 }, { x: 114, z: 134, y: 9 }, { x: 130, z: 92, y: 8.8 }, { x: 146, z: 52, y: 7.6 }] },
   ],
   zones: [], gaps: [],
   boostPads: [{ at: 0.9, lane: 0.4 }, { at: 7.6, lane: -0.4 }, { at: 10.35, lane: 0 },

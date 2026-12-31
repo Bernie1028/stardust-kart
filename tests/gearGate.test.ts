@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DRAFT_TRACKS } from '../src/data/tracks/drafts';
+import { CLOCKWORK_FACTORY as FACTORY } from '../src/data/tracks/clockworkFactory';
 import { mirrorOf } from '../src/data/tracks/mirror';
 import type { TrackDef } from '../src/data/types';
 import { createGearGates, DECISION_DISTANCE, GEAR_WINDOWS, isGearSolid } from '../src/sim/race/gearGate';
@@ -11,7 +11,6 @@ import { Track } from '../src/sim/track/Track';
 import { driveRoute } from './driveRoute';
 import { difficulty, makeWorld, record, run, runToEnd } from './helpers';
 
-const FACTORY = DRAFT_TRACKS.find((t) => t.id === 'clockwork-factory')!;
 const track = new Track(FACTORY);
 const [gear] = createGearGates(track);
 const LANES = [-8, -4, 0, 4, 8];

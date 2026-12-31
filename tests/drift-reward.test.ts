@@ -8,9 +8,11 @@ import { neutralInput } from '../src/sim/kart/Kart';
 import { difficulty, makeWorld } from './helpers';
 
 const MIN_REWARD = 0.04;
+/** 重錘等定時機關使單次成績帶有運氣，取多次平均。 */
+const SEEDS = [1, 2, 3, 4];
 
-const finishTime = (track: TrackDef, allowDrift: boolean): number => {
-  const world = makeWorld({ grid: [CHARACTERS[1]], playerIndex: 0, seed: 2 }, track);
+const finishTime = (track: TrackDef, allowDrift: boolean, seed: number): number => {
+  const world = makeWorld({ grid: [CHARACTERS[1]], playerIndex: 0, seed }, track);
   const player = world.player!;
   const driver = new AiDriver(player, world, { ...difficulty('normal'), aiSkill: 0.62, aiDrift: allowDrift ? 1 : 0 });
   const input = neutralInput();
@@ -22,6 +24,9 @@ const finishTime = (track: TrackDef, allowDrift: boolean): number => {
   return player.finishTime;
 };
 
+const averageTime = (track: TrackDef, allowDrift: boolean): number =>
+  SEEDS.reduce((sum, seed) => sum + finishTime(track, allowDrift, seed), 0) / SEEDS.length;
+
 test.each(TRACKS.map((track) => [track.name, track] as const))('%s：甩尾明顯快於不甩尾', (_name, track) => {
-  expect(finishTime(track, true)).toBeLessThan(finishTime(track, false) * (1 - MIN_REWARD));
+  expect(averageTime(track, true)).toBeLessThan(averageTime(track, false) * (1 - MIN_REWARD));
 });

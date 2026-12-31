@@ -12,8 +12,9 @@ import type { Screen } from '../UiManager';
 /** 結算畫面出現時玩家可能仍在按鍵。 */
 const RESULT_CONFIRM_DELAY = 900;
 
-export const introScreen = (track: TrackDef, label: string, onSkip: () => void): Screen => ({
-  root: h('section', { class: 'screen intro-screen', onClick: onSkip }, h('div', { class: 'intro-card' }, h('small', {}, label), h('h1', {}, track.name), h('p', {}, track.tagline)),
+/** goals 為計時挑戰的獎牌門檻。 */
+export const introScreen = (track: TrackDef, label: string, onSkip: () => void, goals: HTMLElement | null): Screen => ({
+  root: h('section', { class: 'screen intro-screen', onClick: onSkip }, h('div', { class: 'intro-card' }, h('small', {}, label), h('h1', {}, track.name), h('p', {}, track.tagline), goals),
     h('p', { class: 'touch-only tap-hint' }, '點一下畫面略過'), h('footer', { class: 'hints' }, h('span', {}, h('kbd', {}, 'Enter'), '略過'))),
   onAction: (action) => {
     if (action === 'confirm') onSkip();
@@ -81,9 +82,9 @@ export const timeTrialResultScreen = (trackId: string, result: RaceResult, previ
   };
 };
 
-export const gpStandingsScreen = (icons: IconSet, gp: GrandPrix, actions: ResultOptions['actions']): Screen => {
+export const gpStandingsScreen = (icons: IconSet, gp: GrandPrix, cup: string, actions: ResultOptions['actions']): Screen => {
   const over = gp.isOver;
-  const heading = !over ? `總積分（${gp.raceIndex}/${gp.trackIds.length}）` : gp.playerRank === 1 ? '星塵盃冠軍！' : `大獎賽總名次：第 ${gp.playerRank} 名`;
+  const heading = !over ? `總積分（${gp.raceIndex}/${gp.trackIds.length}）` : gp.playerRank === 1 ? `${cup}冠軍！` : `${cup}總名次：第 ${gp.playerRank} 名`;
   return {
     confirmDelayMs: RESULT_CONFIRM_DELAY,
     root: h('section', { class: 'screen result-screen' },
@@ -94,14 +95,19 @@ export const gpStandingsScreen = (icons: IconSet, gp: GrandPrix, actions: Result
   };
 };
 
-const PODIUM_HEADINGS = ['星塵盃冠軍！', '星塵盃亞軍！', '星塵盃季軍！'];
+const PODIUM_TITLES = ['冠軍', '亞軍', '季軍'];
+
+interface PodiumLabels {
+  readonly cup: string;
+  readonly difficulty: string;
+}
 
 /** 頒獎典禮的成績面板；頒獎台由 PodiumView 繪製。 */
-export const podiumScreen = (icons: IconSet, outcome: GpOutcome, difficulty: string, actions: ResultOptions['actions']): Screen => ({
+export const podiumScreen = (icons: IconSet, outcome: GpOutcome, { cup, difficulty }: PodiumLabels, actions: ResultOptions['actions']): Screen => ({
   confirmDelayMs: RESULT_CONFIRM_DELAY,
   root: h('section', { class: 'screen result-screen podium-screen' }, h('div', { class: 'panel podium-panel' },
-    h('small', {}, `星塵盃・${difficulty}`),
-    h('h1', {}, PODIUM_HEADINGS[outcome.rank - 1] ?? `總名次第 ${outcome.rank} 名`),
+    h('small', {}, `${cup}・${difficulty}`),
+    h('h1', {}, outcome.rank <= PODIUM_TITLES.length ? `${cup}${PODIUM_TITLES[outcome.rank - 1]}！` : `總名次第 ${outcome.rank} 名`),
     h('div', { class: 'podium-score' }, cupImage(icons, outcome.rank), h('div', {}, starRow(outcome.stars), h('strong', {}, `${outcome.points} 分`)),
       outcome.isBest && h('b', { class: 'best-tag' }, '最佳成績')),
     h('p', {}, outcome.goal),

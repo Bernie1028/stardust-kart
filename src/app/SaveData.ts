@@ -3,9 +3,9 @@ import { ALL_TRACKS } from '../data/tracks';
 import type { DifficultyId, TrackDef } from '../data/types';
 import type { QualityId } from '../render/quality';
 import { HANDLING_REVISION } from '../sim/kart/tuning';
-import { GrandPrix, type GpSnapshot } from '../sim/race/GrandPrix';
+import type { GpSnapshot } from '../sim/race/GrandPrix';
 import { LESSONS, NO_PROGRESS, type LessonProgress } from './Coach';
-import { GP_RULES } from './gpRules';
+import { RESULT_KEYS, restoreGrandPrix } from './gpRules';
 import { keysWithPrefix, readItem, removeItem, writeItem } from './localStore';
 import type { SteerSensitivity } from './TouchInput';
 
@@ -41,9 +41,9 @@ export interface SaveState {
   readonly difficulty: DifficultyId;
   /** 計時賽最佳時間（秒），以賽道編號為鍵。 */
   readonly bestTimes: Readonly<Record<string, TimeRecord>>;
-  /** 大獎賽最佳名次，以難度為鍵。 */
+  /** 大獎賽最佳名次，以 resultKey（盃賽與難度）為鍵。 */
   readonly trophies: Readonly<Record<string, number>>;
-  /** 大獎賽最佳星數，以難度為鍵。 */
+  /** 大獎賽最佳星數，以 resultKey（盃賽與難度）為鍵。 */
   readonly stars: Readonly<Record<string, number>>;
   /** 尚未比完的大獎賽。 */
   readonly grandPrix: GpSnapshot | null;
@@ -115,13 +115,13 @@ const parseRecords = (v: unknown): Record<string, TimeRecord> => {
 };
 
 const DIFFICULTY_IDS: readonly DifficultyId[] = ['easy', 'normal', 'hard'];
-const perDifficulty = (v: unknown): Record<string, number> =>
-  Object.fromEntries(Object.entries(positiveNumbers(v)).filter(([id]) => DIFFICULTY_IDS.includes(id as DifficultyId)));
+const parseResults = (v: unknown): Record<string, number> =>
+  Object.fromEntries(Object.entries(positiveNumbers(v)).filter(([key]) => RESULT_KEYS.includes(key)));
 const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
 const isStanding = (v: unknown): v is GpSnapshot['standings'][number] =>
   isRecord(v) && typeof v.character === 'string' && isCount(v.points) && isCount(v.gained);
 
-/** 只檢查格式；賽程與車手是否仍存在由 GrandPrix.restore 判斷。 */
+/** 只檢查格式；賽程與車手是否仍存在由 restoreGrandPrix 判斷。 */
 const parseGrandPrix = (v: unknown): GpSnapshot | null => {
   if (!isRecord(v)) return null;
   const { difficulty, trackIds, raceIndex, playerId, standings } = v;
@@ -158,8 +158,8 @@ export const parseSave = (raw: string | null, device: DeviceTraits = {}): SaveSt
     character: CHARACTERS.some((c) => c.id === data.character) ? (data.character as string) : DEFAULT.character,
     difficulty: oneOf(data.difficulty, DIFFICULTY_IDS, DEFAULT.difficulty),
     bestTimes: parseRecords(data.bestTimes),
-    trophies: perDifficulty(data.trophies),
-    stars: perDifficulty(data.stars),
+    trophies: parseResults(data.trophies),
+    stars: parseResults(data.stars),
     grandPrix: parseGrandPrix(data.grandPrix),
     lessons: { ...NO_PROGRESS, ...pickLessons(data.lessons) },
     lastOpened: isCount(data.lastOpened) ? data.lastOpened : 0,
@@ -186,7 +186,7 @@ export const parseGhost = (raw: string | null): GhostData | null => {
 const withoutOutdated = (save: SaveState): SaveState => ({
   ...save,
   bestTimes: Object.fromEntries(ALL_TRACKS.filter((track) => bestTimeOn(save, track) !== undefined).map(({ id }) => [id, save.bestTimes[id]])),
-  grandPrix: save.grandPrix && GrandPrix.restore(save.grandPrix, GP_RULES) ? save.grandPrix : null,
+  grandPrix: save.grandPrix && restoreGrandPrix(save.grandPrix) ? save.grandPrix : null,
 });
 
 /** 沒有時間的舊存檔從這次開啟才起算，不會因為更新而遺失進度。 */

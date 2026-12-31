@@ -1,34 +1,40 @@
 import { describe, expect, test } from 'vitest';
-import { cupFor, gpOutcome, nextGoal, starsFor } from '../src/app/goals';
+import { cupFor, gpOutcome, nextGoal, nextStarAt, starsFor } from '../src/app/goals';
+import { grandPrixOf, RESULT_KEYS, restoreGrandPrix, rulesOf } from '../src/app/gpRules';
 import { parseSave } from '../src/app/SaveData';
 import { CHARACTERS } from '../src/data/characters';
 import { GP_POINTS, GP_STARS } from '../src/data/difficulty';
-import { TRACKS } from '../src/data/tracks';
+import { GRAND_PRIX, TRACKS } from '../src/data/tracks';
 import type { DifficultyId } from '../src/data/types';
 import { GrandPrix } from '../src/sim/race/GrandPrix';
 import type { RaceResult } from '../src/sim/race/RaceWorld';
 
 const PLAYER = 'kiro';
+const [STARDUST, WONDER] = GRAND_PRIX;
 const rivals = CHARACTERS.filter((c) => c.id !== PLAYER);
 const player = CHARACTERS.find((c) => c.id === PLAYER)!;
 
 /** 玩家依序拿到指定名次，其餘車手維持固定順序。 */
-const play = (ranks: readonly number[], difficulty: DifficultyId = 'normal'): GrandPrix =>
+const play = (ranks: readonly number[], difficulty: DifficultyId = 'normal', cup = STARDUST): GrandPrix =>
   ranks.reduce((gp, rank) => {
     const order = [...rivals.slice(0, rank - 1), player, ...rivals.slice(rank - 1)];
     const results: RaceResult[] = order.map((character, i) => ({ kart: i, rank: i + 1, character, isPlayer: character.id === PLAYER, time: 90 + i, bestLap: 30 }));
     return gp.record(results);
-  }, GrandPrix.start({ trackIds: TRACKS.map((t) => t.id), field: CHARACTERS, playerId: PLAYER, difficulty, pointTable: GP_POINTS }));
+  }, GrandPrix.start({ ...rulesOf(cup), playerId: PLAYER, difficulty }));
 
 test('前三名分別得到金、銀、銅盃', () => {
   expect([1, 2, 3, 4, 8].map(cupFor)).toEqual(['gold', 'silver', 'bronze', null, null]);
   expect(cupFor(undefined)).toBeNull();
 });
 
-test('星星門檻遞增，且全勝一定拿得到三顆', () => {
+test('星星門檻遞增，且每個盃賽全勝一定拿得到三顆', () => {
   expect([...GP_STARS]).toEqual([...GP_STARS].sort((a, b) => a - b));
-  expect(starsFor(GP_POINTS[0] * TRACKS.length)).toBe(3);
+  for (const { tracks } of GRAND_PRIX) expect(starsFor(GP_POINTS[0] * tracks.length)).toBe(3);
   expect([0, GP_STARS[0] - 1, GP_STARS[0], GP_STARS[1], GP_STARS[2]].map(starsFor)).toEqual([0, 0, 1, 2, 3]);
+});
+
+test('下一顆星的門檻依目前星數決定，滿星後沒有', () => {
+  expect([0, 1, 2, 3].map(nextStarAt)).toEqual([...GP_STARS, null]);
 });
 
 describe('大獎賽結算', () => {
@@ -79,7 +85,7 @@ describe('大獎賽結算', () => {
 });
 
 describe('大獎賽中途存檔', () => {
-  const restore = (raw: unknown, trackIds = TRACKS.map((t) => t.id)): GrandPrix | null => {
+  const restore = (raw: unknown, trackIds = rulesOf(STARDUST).trackIds): GrandPrix | null => {
     const { grandPrix } = parseSave(JSON.stringify({ grandPrix: raw }));
     return grandPrix && GrandPrix.restore(grandPrix, { trackIds, field: CHARACTERS, pointTable: GP_POINTS });
   };
@@ -112,19 +118,57 @@ describe('大獎賽中途存檔', () => {
   });
 });
 
+describe('兩個盃賽', () => {
+  const empty = parseSave(null);
+
+  test('賽道不重複，且都在賽道清單中', () => {
+    const ids = GRAND_PRIX.flatMap(({ tracks }) => tracks.map((t) => t.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toEqual(TRACKS.map((t) => t.id));
+  });
+
+  test('獎盃與星星分開記錄，互不覆蓋', () => {
+    const save = { ...empty, trophies: { normal: 2 }, stars: { normal: 1 } };
+    const { patch, isBest } = gpOutcome(save, play([1, 1, 1, 1], 'normal', WONDER));
+    expect(isBest).toBe(true);
+    expect(patch).toMatchObject({ trophies: { normal: 2, 'wonder/normal': 1 }, stars: { normal: 1, 'wonder/normal': 3 } });
+    expect(parseSave(JSON.stringify(patch))).toMatchObject({ trophies: patch.trophies, stars: patch.stars });
+  });
+
+  test('在任一盃奪冠都會解鎖鏡像賽道，之後不再重複通知', () => {
+    expect(gpOutcome(empty, play([1, 1, 1, 1], 'easy', WONDER)).unlocksMirror).toBe(true);
+    expect(gpOutcome({ ...empty, trophies: { 'wonder/easy': 1 } }, play([1, 1, 1, 1])).unlocksMirror).toBe(false);
+  });
+
+  test('中途進度接續後仍是同一個盃賽', () => {
+    for (const cup of GRAND_PRIX) {
+      const resumed = restoreGrandPrix(play([2], 'easy', cup).snapshot())!;
+      expect(grandPrixOf(resumed)).toBe(cup);
+      expect(resumed.currentTrack).toBe(cup.tracks[1].id);
+    }
+  });
+
+  test('賽程不屬於任何盃賽時放棄進度', () => {
+    const saved = play([2]).snapshot();
+    expect(restoreGrandPrix({ ...saved, trackIds: [...saved.trackIds].reverse() })).toBeNull();
+    expect(() => grandPrixOf({ trackIds: ['gone'] })).toThrow('gone');
+  });
+});
+
 describe('標題畫面的下一個目標', () => {
   const goal = (difficulty: DifficultyId, trophies: Record<string, number>, stars: Record<string, number> = {}): string =>
     nextGoal({ ...parseSave(null), difficulty, trophies, stars });
 
-  test('先拿目前難度的金盃，再補滿星星，然後往下一個難度', () => {
-    expect(goal('normal', {})).toBe('下一個目標：「標準」金盃');
-    expect(goal('normal', { normal: 1 }, { normal: 2 })).toBe('下一個目標：「標準」三顆星');
-    expect(goal('normal', { normal: 1 }, { normal: 3 })).toBe('下一個目標：「極速」金盃');
-    expect(goal('hard', { hard: 1 }, { hard: 3 })).toBe('下一個目標：「休閒」金盃');
+  test('先拿目前難度的金盃，再補滿星星，兩個盃都達成後往下一個難度', () => {
+    expect(goal('normal', {})).toBe('下一個目標：星塵盃「標準」金盃');
+    expect(goal('normal', { normal: 1 }, { normal: 2 })).toBe('下一個目標：星塵盃「標準」三顆星');
+    expect(goal('normal', { normal: 1 }, { normal: 3 })).toBe('下一個目標：奇境盃「標準」金盃');
+    expect(goal('normal', { normal: 1, 'wonder/normal': 1 }, { normal: 3, 'wonder/normal': 3 })).toBe('下一個目標：星塵盃「極速」金盃');
+    expect(goal('hard', { hard: 1, 'wonder/hard': 1 }, { hard: 3, 'wonder/hard': 3 })).toBe('下一個目標：星塵盃「休閒」金盃');
   });
 
   test('全部達成時沒有剩餘目標', () => {
-    const all = (value: number): Record<string, number> => ({ easy: value, normal: value, hard: value });
+    const all = (value: number): Record<string, number> => Object.fromEntries(RESULT_KEYS.map((key) => [key, value]));
     expect(goal('normal', all(1), all(3))).toContain('全部達成');
   });
 });

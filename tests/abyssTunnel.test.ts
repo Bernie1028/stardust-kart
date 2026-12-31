@@ -1,10 +1,10 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { DRAFT_TRACKS } from '../src/data/tracks/drafts';
+import { SUNKEN_TEMPLE } from '../src/data/tracks/sunkenTemple';
 import { TUNNEL, tunnelBlocks, tunnelOpenings } from '../src/render/scenery/abyssTunnel';
 import { Track } from '../src/sim/track/Track';
 
-const track = new Track(DRAFT_TRACKS.find((t) => t.id === 'sunken-temple')!);
+const track = new Track(SUNKEN_TEMPLE);
 const { main } = track;
 /** 鏡頭高度 2.95 公尺，再加上晃動、展示機位與彈跳的餘裕。 */
 const CLEAR_HEIGHT = 6.5;

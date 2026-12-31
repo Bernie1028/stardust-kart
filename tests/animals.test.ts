@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { CORAL_BAY } from '../src/data/tracks/coralBay';
-import { WINDMILL_ORCHARD } from '../src/data/tracks/drafts/windmillOrchard';
+import { WINDMILL_ORCHARD } from '../src/data/tracks/windmillOrchard';
 import { mirrorOf } from '../src/data/tracks/mirror';
 import type { RaceWorld } from '../src/sim/race/RaceWorld';
 import type { Animal, AnimalKind } from '../src/sim/race/animals';
