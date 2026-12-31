@@ -6,7 +6,9 @@ import { glowing, NEON } from '../glow';
 import { addBillboards } from './billboards';
 import { addBridgePillars } from './common';
 import type { SceneryBuilder } from './index';
+import { addSigns, type Building } from './neonSigns';
 import type { SceneryContext } from './scatter';
+import { addHolograms, addSearchlights } from './skyLights';
 import { addRollFrame } from './rollFrame';
 import { addTrackside } from './trackside';
 
@@ -67,7 +69,9 @@ const createBuildingMaterial = (): MeshStandardMaterial => {
   return material;
 };
 
-const addCity = (ctx: SceneryContext): void => {
+/** 回傳每棟樓的位置，供招牌、投影與探照燈使用。 */
+export const addCity = (ctx: SceneryContext): Building[] => {
+  const buildings: Building[] = [];
   const { field, rng } = ctx;
   const query: RoadQuery = { edge: 0, height: 0 };
   const matrices: Matrix4[] = [];
@@ -76,6 +80,10 @@ const addCity = (ctx: SceneryContext): void => {
     const h = top - GROUND;
     matrices.push(new Matrix4().compose(new Vector3(x, GROUND + h / 2, z), new Quaternion(), new Vector3(w, h, d)));
     colors.push(color);
+    // 高樓由寬底座與窄頂層疊成，視為同一棟
+    const base = buildings.at(-1);
+    if (base && base.x === x && base.z === z) buildings[buildings.length - 1] = { ...base, top: Math.max(base.top, top) };
+    else buildings.push({ x, z, w, d, top, wallTop: top });
   };
   for (let x = field.minX - CITY_MARGIN; x < field.maxX + CITY_MARGIN; x += BLOCK) {
     for (let z = field.minZ - CITY_MARGIN; z < field.maxZ + CITY_MARGIN; z += BLOCK) {
@@ -104,6 +112,7 @@ const addCity = (ctx: SceneryContext): void => {
   });
   mesh.computeBoundingSphere();
   ctx.group.add(mesh);
+  return buildings;
 };
 
 /** 地面街道的發光格線。 */
@@ -182,9 +191,9 @@ const addRings = (ctx: SceneryContext): void => {
   });
 };
 
-/** 高空霓虹都市：程式化大樓群、空中車流與光環。 */
+/** 高空霓虹都市：程式化大樓群、招牌、全息投影、探照燈、空中車流與光環。 */
 export const buildNeon: SceneryBuilder = (ctx) => {
-  addCity(ctx);
+  const buildings = addCity(ctx);
   const streets = addStreets(ctx);
   addRings(ctx);
   addRollFrame(ctx, GROUND);
@@ -192,9 +201,11 @@ export const buildNeon: SceneryBuilder = (ctx) => {
   const updateBillboards = addBillboards(ctx);
   addBridgePillars(ctx, '#2f2a55', GROUND, 16);
   const updateTraffic = addTraffic(ctx);
+  const updateLights = [addSigns(ctx, buildings), addHolograms(ctx, buildings), addSearchlights(ctx, buildings)];
   return (time) => {
     streets.uniforms.uTime.value = time;
     updateTraffic(time);
     updateBillboards(time);
+    updateLights.forEach((update) => update(time));
   };
 };

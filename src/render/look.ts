@@ -56,9 +56,9 @@ export const LOOKS: Readonly<Record<ThemeId, Look>> = {
     grade: { shadows: [0.94, 1.02, 1.08], highlights: [1.03, 1.0, 0.97], saturation: 1.1, contrast: 0.2 },
   },
   neon: {
-    rim: tint('#c4f1ff', 2.1), fill: tint('#6a6fe0'), bounce: tint('#7a3f9e'), fillIntensity: 1.9,
-    reflection: 1.25, reflectedGround: tint('#2b2350', 0.9), cityGlow: 0.65, roadRoughness: 0.3,
-    shafts: 0.32, shaftColor: tint('#c9b8ff'), softFrom: 190,
+    rim: tint('#c4f1ff', 2.1), fill: tint('#6a6fe0'), bounce: tint('#7a3f9e'), fillIntensity: 0.95,
+    reflection: 1.1, reflectedGround: tint('#1a1636', 0.9), cityGlow: 0.75, roadRoughness: 0.3,
+    shafts: 0.12, shaftColor: tint('#8f9cff'), softFrom: 190,
     grade: { shadows: [1.02, 1.0, 1.1], highlights: [1.0, 1.01, 1.02], saturation: 1.05, contrast: 0.08 },
   },
 };

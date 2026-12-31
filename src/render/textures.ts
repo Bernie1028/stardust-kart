@@ -169,6 +169,37 @@ export const createBannerTexture = (text: string, background: string, foreground
   return finish(canvas, true);
 };
 
+/** 直式霓虹招牌的內容：店名或圖示，由左到右排成一張圖。 */
+const SIGN_LABELS = ['拉麵', '電玩', '星塵', '咖啡', '唱片', '酒場', '24H', '★☾★'] as const;
+export const SIGN_COUNT = SIGN_LABELS.length;
+
+/** 紅色通道是燈管本身，綠色通道是燈管周圍的光暈；顏色由著色器決定。 */
+export const createSignAtlas = (): Texture => {
+  const [cell, height] = [128, 426];
+  const [canvas, ctx] = canvasOf(cell * SIGN_COUNT, height);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, canvas.width, height);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.globalCompositeOperation = 'lighter';
+  SIGN_LABELS.forEach((label, i) => {
+    const letters = [...label];
+    const size = letters.length > 2 ? 92 : 100;
+    const gap = letters.length > 2 ? 112 : 150;
+    ctx.font = `900 ${size}px "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif`;
+    letters.forEach((letter, n) => {
+      const y = height / 2 + (n - (letters.length - 1) / 2) * gap;
+      ctx.fillStyle = '#0f0';
+      ctx.filter = 'blur(9px)';
+      ctx.fillText(letter, cell * (i + 0.5), y);
+      ctx.filter = 'none';
+      ctx.fillStyle = '#f00';
+      ctx.fillText(letter, cell * (i + 0.5), y);
+    });
+  });
+  return finish(canvas, false);
+};
+
 export const createChevronTexture = (background: string, foreground: string): Texture => {
   const [canvas, ctx] = canvasOf(256, 128);
   ctx.fillStyle = background;
